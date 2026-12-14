@@ -1,0 +1,77 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+
+export async function GET() {
+  try {
+    const projects = await prisma.project.findMany({
+      orderBy: [{ featured: "desc" }, { createdAt: "desc" }],
+      include: {
+        images: { orderBy: { sortOrder: "asc" } },
+      },
+    });
+
+    return NextResponse.json({ projects }, { status: 200 });
+  } catch (error) {
+    console.error("GET /api/admin/projects error:", error);
+    return NextResponse.json(
+      { error: "تعذر تحميل قائمة المشاريع" },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = await req.json();
+    const {
+      titleAr,
+      titleEn,
+      summaryAr,
+      summaryEn,
+      stack,
+      liveUrl,
+      featured = false,
+      images = [],
+    } = body;
+
+    if (!titleAr || !titleEn || !stack) {
+      return NextResponse.json(
+        { error: "الحقول titleAr و titleEn و stack مطلوبة" },
+        { status: 400 }
+      );
+    }
+
+    const project = await prisma.project.create({
+      data: {
+        titleAr: String(titleAr).trim(),
+        titleEn: String(titleEn).trim(),
+        summaryAr: summaryAr ? String(summaryAr).trim() : null,
+        summaryEn: summaryEn ? String(summaryEn).trim() : null,
+        stack: String(stack).trim(),
+        liveUrl: liveUrl ? String(liveUrl).trim() : null,
+        featured: Boolean(featured),
+        images: Array.isArray(images) && images.length > 0
+          ? {
+              create: images.map((img: any, idx: number) => ({
+                url: String(img.url).trim(),
+                altAr: img.altAr ? String(img.altAr).trim() : null,
+                altEn: img.altEn ? String(img.altEn).trim() : null,
+                sortOrder: typeof img.sortOrder === "number" ? img.sortOrder : idx,
+              })),
+            }
+          : undefined,
+      },
+      include: {
+        images: { orderBy: { sortOrder: "asc" } },
+      },
+    });
+
+    return NextResponse.json({ project }, { status: 201 });
+  } catch (error) {
+    console.error("POST /api/admin/projects error:", error);
+    return NextResponse.json(
+      { error: "تعذر إنشاء المشروع" },
+      { status: 500 }
+    );
+  }
+}

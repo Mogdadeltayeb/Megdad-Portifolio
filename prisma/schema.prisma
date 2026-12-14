@@ -1,0 +1,102 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum FinanceType {
+  INCOME
+  EXPENSE
+}
+
+enum InquiryStatus {
+  NEW
+  CONTACTED
+  IN_PROGRESS
+  COMPLETED
+  ARCHIVED
+}
+
+model Project {
+  id           String          @id @default(cuid())
+  titleAr      String
+  titleEn      String
+  summaryAr    String?
+  summaryEn    String?
+  stack        String
+  liveUrl      String?
+  featured     Boolean         @default(false)
+  reviewToken  String?         @unique
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  images       ProjectImage[]
+  testimonials Testimonial[]
+  finances     FinanceRecord[]
+}
+
+model ProjectImage {
+  id        String  @id @default(cuid())
+  url       String
+  altAr     String?
+  altEn     String?
+  sortOrder Int     @default(0)
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model FinanceRecord {
+  id            String      @id @default(cuid())
+  type          FinanceType
+  title         String
+  clientName    String?
+  receiptNumber String?
+  category      String?
+  amountSar     Decimal     @db.Decimal(12, 2)
+  notes         String?
+  occurredAt    DateTime    @default(now())
+  createdAt     DateTime    @default(now())
+  projectId     String?
+  project       Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+}
+
+model PricingPlan {
+  id         String           @id @default(cuid())
+  nameAr     String
+  nameEn     String
+  descAr     String?
+  descEn     String?
+  priceSar   Decimal          @db.Decimal(12, 2)
+  deliveryAr String
+  deliveryEn String?
+  featured   Boolean          @default(false)
+  active     Boolean          @default(true)
+  sortOrder  Int              @default(0)
+  inquiries  ProjectInquiry[]
+}
+
+model Testimonial {
+  id         String   @id @default(cuid())
+  clientName String
+  roleOrOrg  String?
+  rating     Int      @default(5)
+  commentAr  String
+  approved   Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  projectId  String?
+  project    Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+}
+
+model ProjectInquiry {
+  id           String        @id @default(cuid())
+  clientName   String
+  contactInfo  String
+  projectBrief String
+  budgetSar    Decimal?      @db.Decimal(12, 2)
+  status       InquiryStatus @default(NEW)
+  createdAt    DateTime      @default(now())
+  planId       String?
+  plan         PricingPlan?  @relation(fields: [planId], references: [id], onDelete: SetNull)
+}
