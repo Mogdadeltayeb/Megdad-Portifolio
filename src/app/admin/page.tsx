@@ -279,7 +279,7 @@ async function compressImageToDataUrl(
 
 export default function AdminPage() {
   const [authed, setAuthed] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
@@ -312,6 +312,7 @@ export default function AdminPage() {
 
   async function loadAll(forceAuthed = false) {
     setLoading(true);
+    setStatusMsg("");
     try {
       const results = await Promise.allSettled([
         fetchWithTimeout("/api/admin/finance", { cache: "no-store", credentials: "include" }),
@@ -338,7 +339,7 @@ export default function AdminPage() {
           setSummary(d.summary ?? null);
           setFinances(d.records || []);
         }
-      } else {
+      } else if (!forceAuthed || (finRes && finRes.status !== 401)) {
         failedSections.push("المالية");
       }
 
@@ -347,7 +348,7 @@ export default function AdminPage() {
         if (d) {
           setProjects(d.projects || []);
         }
-      } else {
+      } else if (!forceAuthed || (projRes && projRes.status !== 401)) {
         failedSections.push("المشاريع");
       }
 
@@ -356,7 +357,7 @@ export default function AdminPage() {
         if (d) {
           setTestimonials(d.testimonials || []);
         }
-      } else {
+      } else if (!forceAuthed || (revRes && revRes.status !== 401)) {
         failedSections.push("الآراء");
       }
 
@@ -366,15 +367,16 @@ export default function AdminPage() {
     } catch {
       if (forceAuthed) {
         setAuthed(true);
+        setStatusMsg("تعذر تحميل بعض بيانات لوحة الإدارة أو انتهت مهلة الاتصال.");
       }
-      setStatusMsg("تعذر تحميل بعض بيانات لوحة الإدارة أو انتهت مهلة الاتصال.");
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadAll(false);
+    setLoading(false);
+    setAuthed(false);
   }, []);
 
   async function handleLogin(e: React.FormEvent) {
@@ -951,91 +953,73 @@ export default function AdminPage() {
             </form>
 
             <div className="border border-gray-200 rounded-2xl divide-y">
-              {finances.length === 0 ? (
-                <p className="p-6 text-sm text-gray-500">لا توجد عمليات مالية مسجلة حتى الآن.</p>
-              ) : (
-                finances.map((f) => (
-                  <div
-                    key={f.id}
-                    className="p-4 flex flex-wrap items-center justify-between gap-3"
-                  >
-                    <div>
-                      <p className="font-semibold text-sm">{f.title}</p>
-                      <p className="text-xs text-gray-500">
-                        {f.clientName ? `العميل: ${f.clientName}` : "بدون اسم عميل"}
-                        {f.receiptNumber ? ` • رقم الإشعار: ${f.receiptNumber}` : ""}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span
-                        className={`text-sm font-bold ${
-                          f.type === "INCOME" ? "text-emerald-700" : "text-rose-700"
-                        }`}
-                        dir="ltr"
-                      >
-                        {f.type === "INCOME" ? "+" : "-"}
-                        {Number(f.amountSar).toLocaleString("en-US")} SAR
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteFinance(f.id)}
-                        className="text-xs text-rose-600 border border-rose-200 rounded-lg px-3 py-1.5 hover:bg-rose-50 transition-colors cursor-pointer"
-                      >
-                        حذف
-                      </button>
-                    </div>
+              {finances.map((item) => (
+                <div
+                  key={item.id}
+                  className="p-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div>
+                    <p className="font-semibold text-sm">{item.title}</p>
+                    <p className="text-xs text-gray-500">
+                      {item.type} • {item.amountSar.toLocaleString("en-US")} SAR
+                      {item.clientName ? ` • ${item.clientName}` : ""}
+                      {item.receiptNumber ? ` • #${item.receiptNumber}` : ""}
+                    </p>
                   </div>
-                ))
-              )}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteFinance(item.id)}
+                    className="text-xs text-rose-600 border border-rose-200 rounded-lg px-3 py-1.5 hover:bg-rose-50 cursor-pointer"
+                  >
+                    حذف
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         )}
 
         {activeTab === "reviews" && (
           <div className="border border-gray-200 rounded-2xl divide-y">
-            {testimonials.length === 0 ? (
-              <p className="p-6 text-sm text-gray-500">لا توجد تقييمات مسجلة حتى الآن.</p>
-            ) : (
-              testimonials.map((t) => (
-                <div
-                  key={t.id}
-                  className="p-4 flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div className="space-y-1">
-                    <p className="font-semibold text-sm">
-                      {t.clientName}{" "}
-                      {t.roleOrOrg ? (
-                        <span className="text-xs font-normal text-gray-500">
-                          — {t.roleOrOrg}
-                        </span>
-                      ) : null}
-                    </p>
-                    <p className="text-xs text-gray-600">{t.commentAr}</p>
-                    <p className="text-[11px] text-gray-400">
-                      التقييم: {t.rating}/5
-                      {t.project?.titleAr ? ` • المشروع: ${t.project.titleAr}` : ""} •{" "}
-                      {t.approved ? "معتمد" : "بانتظار الاعتماد"}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleApproveTestimonial(t.id, !t.approved)}
-                      className="text-xs border border-gray-300 rounded-lg px-3 py-1.5 hover:bg-gray-50 cursor-pointer"
-                    >
-                      {t.approved ? "إلغاء الاعتماد" : "اعتماد"}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteTestimonial(t.id)}
-                      className="text-xs text-rose-600 border border-rose-200 rounded-lg px-3 py-1.5 hover:bg-rose-50 cursor-pointer"
-                    >
-                      حذف
-                    </button>
-                  </div>
+            {testimonials.map((t) => (
+              <div
+                key={t.id}
+                className="p-4 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="space-y-1">
+                  <p className="font-semibold text-sm">
+                    {t.clientName}{" "}
+                    {t.roleOrOrg ? (
+                      <span className="text-xs font-normal text-gray-500">
+                        ({t.roleOrOrg})
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="text-xs text-gray-700">{t.commentAr}</p>
+                  <p className="text-[11px] text-gray-500">
+                    التقييم: {t.rating}/5 • الحالة:{" "}
+                    {t.approved ? "منشور" : "بانتظار الموافقة"}
+                    {t.project?.titleAr ? ` • ${t.project.titleAr}` : ""}
+                  </p>
                 </div>
-              ))
-            )}
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleApproveTestimonial(t.id, !t.approved)}
+                    className="text-xs border border-gray-300 rounded-lg px-3 py-1.5 hover:bg-gray-50 cursor-pointer"
+                  >
+                    {t.approved ? "إخفاء" : "اعتماد"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteTestimonial(t.id)}
+                    className="text-xs text-rose-600 border border-rose-200 rounded-lg px-3 py-1.5 hover:bg-rose-50 cursor-pointer"
+                  >
+                    حذف
+                  </button>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
