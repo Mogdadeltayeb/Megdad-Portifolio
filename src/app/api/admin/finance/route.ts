@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { FinanceType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 export async function GET(req: NextRequest) {
   try {
+    if (!(await isAdminAuthenticated(req))) {
+      return NextResponse.json(
+        { error: "غير مصرح لك بالوصول" },
+        { status: 401 }
+      );
+    }
+
     const typeParam = req.nextUrl.searchParams.get("type");
     const validType =
       typeParam === "INCOME" || typeParam === "EXPENSE"
@@ -57,6 +65,13 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    if (!(await isAdminAuthenticated(req))) {
+      return NextResponse.json(
+        { error: "غير مصرح لك بالوصول" },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const {
       type,

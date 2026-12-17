@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 
 export async function GET(req: NextRequest) {
   try {
-    const featuredParam = req.nextUrl.searchParams.get("featured");
+    const { searchParams } = new URL(req.url);
+    const featuredParam = searchParams.get("featured");
 
     const projects = await prisma.project.findMany({
       where: featuredParam === "true" ? { featured: true } : undefined,

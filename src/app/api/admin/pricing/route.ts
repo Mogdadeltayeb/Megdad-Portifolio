@@ -1,8 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    if (!(await isAdminAuthenticated(req))) {
+      return NextResponse.json(
+        { error: "غير مصرح لك بالوصول" },
+        { status: 401 }
+      );
+    }
+
     const plans = await prisma.pricingPlan.findMany({
       orderBy: [{ sortOrder: "asc" }, { priceSar: "asc" }],
     });
@@ -22,6 +30,13 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    if (!(await isAdminAuthenticated(req))) {
+      return NextResponse.json(
+        { error: "غير مصرح لك بالوصول" },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const {
       nameAr,
@@ -36,7 +51,13 @@ export async function POST(req: NextRequest) {
     } = body;
 
     const numericPrice = Number(priceSar);
-    if (!nameAr || !nameEn || !deliveryAr || Number.isNaN(numericPrice) || numericPrice < 0) {
+    if (
+      !nameAr ||
+      !nameEn ||
+      !deliveryAr ||
+      Number.isNaN(numericPrice) ||
+      numericPrice < 0
+    ) {
       return NextResponse.json(
         { error: "الحقول nameAr و nameEn و deliveryAr و priceSar مطلوبة" },
         { status: 400 }

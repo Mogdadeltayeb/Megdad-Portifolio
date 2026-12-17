@@ -1,12 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { FinanceType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!(await isAdminAuthenticated(req))) {
+      return NextResponse.json(
+        { error: "غير مصرح لك بالوصول" },
+        { status: 401 }
+      );
+    }
+
     const { id } = await context.params;
     const body = await req.json();
 
@@ -47,10 +55,17 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    if (!(await isAdminAuthenticated(req))) {
+      return NextResponse.json(
+        { error: "غير مصرح لك بالوصول" },
+        { status: 401 }
+      );
+    }
+
     const { id } = await context.params;
     await prisma.financeRecord.delete({ where: { id } });
     return NextResponse.json({ deleted: true, id }, { status: 200 });
