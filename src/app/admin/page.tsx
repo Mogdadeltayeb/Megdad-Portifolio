@@ -50,9 +50,13 @@ interface TestimonialItem {
 const ARABIC_REGEX = /[\u0600-\u06FF]/;
 const DISALLOWED_TECH_CHARS = /[:;!?()[\]{}<>@#$%^&*=\\|~`"]/;
 const MAX_TECH_TAGS = 6;
-const REQUEST_TIMEOUT_MS = 10000;
+const REQUEST_TIMEOUT_MS = 7000;
 
-function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS) {
+function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  timeoutMs = REQUEST_TIMEOUT_MS
+) {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), timeoutMs);
   return fetch(input, { ...init, signal: controller.signal }).finally(() => {
@@ -276,6 +280,7 @@ async function compressImageToDataUrl(
 export default function AdminPage() {
   const [authed, setAuthed] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loggingIn, setLoggingIn] = useState(false);
   const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState("");
   const [activeTab, setActiveTab] = useState<"projects" | "finance" | "reviews">("projects");
@@ -305,52 +310,83 @@ export default function AdminPage() {
 
   const [statusMsg, setStatusMsg] = useState("");
 
-  async function loadAll() {
+  async function loadAll(forceAuthed = false) {
     setLoading(true);
     try {
-      const [finRes, projRes, revRes] = await Promise.all([
-        fetchWithTimeout("/api/admin/finance", { cache: "no-store" }),
-        fetchWithTimeout("/api/admin/projects", { cache: "no-store" }),
-        fetchWithTimeout("/api/admin/testimonials", { cache: "no-store" }),
+      const results = await Promise.allSettled([
+        fetchWithTimeout("/api/admin/finance", { cache: "no-store", credentials: "include" }),
+        fetchWithTimeout("/api/admin/projects", { cache: "no-store", credentials: "include" }),
+        fetchWithTimeout("/api/admin/testimonials", { cache: "no-store", credentials: "include" }),
       ]);
 
-      if (finRes.status === 401 || projRes.status === 401) {
+      const responses = results.map((r) => (r.status === "fulfilled" ? r.value : null));
+      const anyUnauthorized = responses.some((res) => res && res.status === 401);
+
+      if (anyUnauthorized && !forceAuthed) {
         setAuthed(false);
         return;
       }
 
       setAuthed(true);
-      if (finRes.ok) {
-        const d = await finRes.json();
-        setSummary(d.summary);
-        setFinances(d.records || []);
+
+      const [finRes, projRes, revRes] = responses;
+      const failedSections: string[] = [];
+
+      if (finRes && finRes.ok) {
+        const d = await finRes.json().catch(() => null);
+        if (d) {
+          setSummary(d.summary ?? null);
+          setFinances(d.records || []);
+        }
+      } else {
+        failedSections.push("المالية");
       }
-      if (projRes.ok) {
-        const d = await projRes.json();
-        setProjects(d.projects || []);
+
+      if (projRes && projRes.ok) {
+        const d = await projRes.json().catch(() => null);
+        if (d) {
+          setProjects(d.projects || []);
+        }
+      } else {
+        failedSections.push("المشاريع");
       }
-      if (revRes.ok) {
-        const d = await revRes.json();
-        setTestimonials(d.testimonials || []);
+
+      if (revRes && revRes.ok) {
+        const d = await revRes.json().catch(() => null);
+        if (d) {
+          setTestimonials(d.testimonials || []);
+        }
+      } else {
+        failedSections.push("الآراء");
+      }
+
+      if (failedSections.length > 0) {
+        setStatusMsg(`تم الدخول، لكن تعذر تحميل قسم: ${failedSections.join("، ")}.`);
       }
     } catch {
-      setStatusMsg("تعذر تحميل بيانات لوحة الإدارة أو انتهت مهلة الاتصال.");
+      if (forceAuthed) {
+        setAuthed(true);
+      }
+      setStatusMsg("تعذر تحميل بعض بيانات لوحة الإدارة أو انتهت مهلة الاتصال.");
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    loadAll();
+    loadAll(false);
   }, []);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setAuthError("");
+    setStatusMsg("");
+    setLoggingIn(true);
     try {
       const res = await fetchWithTimeout("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ password }),
       });
       if (!res.ok) {
@@ -359,9 +395,11 @@ export default function AdminPage() {
         return;
       }
       setPassword("");
-      await loadAll();
+      await loadAll(true);
     } catch {
       setAuthError("تعذر الاتصال بالخادم، حاول مرة أخرى.");
+    } finally {
+      setLoggingIn(false);
     }
   }
 
@@ -428,6 +466,7 @@ export default function AdminPage() {
       const res = await fetchWithTimeout("/api/admin/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({
           titleAr,
           titleEn,
@@ -451,7 +490,7 @@ export default function AdminPage() {
       setUploadedImages([]);
       setFeatured(false);
       setStatusMsg("تم حفظ المشروع وصوره في قاعدة البيانات وتوليد رابط التقييم الخاص به");
-      await loadAll();
+      await loadAll(true);
     } catch {
       setStatusMsg("تعذر حفظ المشروع بسبب بطء أو انقطاع الاتصال.");
     }
@@ -459,8 +498,11 @@ export default function AdminPage() {
 
   async function handleDeleteProject(id: string) {
     try {
-      const res = await fetchWithTimeout(`/api/admin/projects/${id}`, { method: "DELETE" });
-      if (res.ok) await loadAll();
+      const res = await fetchWithTimeout(`/api/admin/projects/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      if (res.ok) await loadAll(true);
     } catch {
       setStatusMsg("تعذر حذف المشروع حالياً.");
     }
@@ -473,6 +515,7 @@ export default function AdminPage() {
       const res = await fetchWithTimeout("/api/admin/finance", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({
           type: finType,
           title: finTitle,
@@ -493,7 +536,7 @@ export default function AdminPage() {
       setAmountSar("");
       setLinkedProjectId("");
       setStatusMsg("تم تسجيل العملية المالية بنجاح");
-      await loadAll();
+      await loadAll(true);
     } catch {
       setStatusMsg("تعذر حفظ القيد المالي حالياً.");
     }
@@ -505,14 +548,17 @@ export default function AdminPage() {
 
     setStatusMsg("");
     try {
-      const res = await fetchWithTimeout(`/api/admin/finance/${id}`, { method: "DELETE" });
+      const res = await fetchWithTimeout(`/api/admin/finance/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         setStatusMsg(err.error || "تعذر حذف العملية المالية");
         return;
       }
       setStatusMsg("تم حذف العملية المالية وتحديث الإجماليات");
-      await loadAll();
+      await loadAll(true);
     } catch {
       setStatusMsg("تعذر حذف العملية المالية حالياً.");
     }
@@ -523,9 +569,10 @@ export default function AdminPage() {
       const res = await fetchWithTimeout(`/api/admin/testimonials/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ approved }),
       });
-      if (res.ok) await loadAll();
+      if (res.ok) await loadAll(true);
     } catch {
       setStatusMsg("تعذر تحديث حالة التقييم حالياً.");
     }
@@ -533,10 +580,13 @@ export default function AdminPage() {
 
   async function handleDeleteTestimonial(id: string) {
     try {
-      const res = await fetchWithTimeout(`/api/admin/testimonials/${id}`, { method: "DELETE" });
+      const res = await fetchWithTimeout(`/api/admin/testimonials/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
       if (res.ok) {
         setStatusMsg("تم حذف التقييم بنجاح");
-        await loadAll();
+        await loadAll(true);
       }
     } catch {
       setStatusMsg("تعذر حذف التقييم حالياً.");
@@ -550,13 +600,23 @@ export default function AdminPage() {
   }
 
   if (loading) {
-    return <div className="min-h-screen bg-white text-[#111827] p-10">جاري التحميل...</div>;
+    return (
+      <div className="min-h-screen bg-white text-[#111827] p-10" dir="rtl">
+        جاري التحميل...
+      </div>
+    );
   }
 
   if (!authed) {
     return (
-      <main className="min-h-screen bg-white text-[#111827] flex items-center justify-center px-4" dir="rtl">
-        <form onSubmit={handleLogin} className="w-full max-w-sm border border-gray-200 rounded-2xl p-6 space-y-4">
+      <main
+        className="min-h-screen bg-white text-[#111827] flex items-center justify-center px-4"
+        dir="rtl"
+      >
+        <form
+          onSubmit={handleLogin}
+          className="w-full max-w-sm border border-gray-200 rounded-2xl p-6 space-y-4"
+        >
           <h1 className="text-xl font-bold">دخول لوحة الإدارة</h1>
           <input
             type="password"
@@ -567,8 +627,12 @@ export default function AdminPage() {
             required
           />
           {authError && <p className="text-xs text-rose-600">{authError}</p>}
-          <button type="submit" className="w-full bg-[#111827] text-white rounded-lg py-2 text-sm font-medium cursor-pointer">
-            دخول
+          <button
+            type="submit"
+            disabled={loggingIn}
+            className="w-full bg-[#111827] text-white rounded-lg py-2 text-sm font-medium disabled:opacity-50 cursor-pointer"
+          >
+            {loggingIn ? "جاري التحقق..." : "دخول"}
           </button>
         </form>
       </main>
@@ -590,7 +654,9 @@ export default function AdminPage() {
               type="button"
               onClick={() => setActiveTab("projects")}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
-                activeTab === "projects" ? "bg-[#111827] text-white border-[#111827]" : "border-gray-300"
+                activeTab === "projects"
+                  ? "bg-[#111827] text-white border-[#111827]"
+                  : "border-gray-300"
               }`}
             >
               المشاريع ({projects.length})
@@ -599,7 +665,9 @@ export default function AdminPage() {
               type="button"
               onClick={() => setActiveTab("finance")}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
-                activeTab === "finance" ? "bg-[#111827] text-white border-[#111827]" : "border-gray-300"
+                activeTab === "finance"
+                  ? "bg-[#111827] text-white border-[#111827]"
+                  : "border-gray-300"
               }`}
             >
               المالية ({finances.length})
@@ -608,7 +676,9 @@ export default function AdminPage() {
               type="button"
               onClick={() => setActiveTab("reviews")}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
-                activeTab === "reviews" ? "bg-[#111827] text-white border-[#111827]" : "border-gray-300"
+                activeTab === "reviews"
+                  ? "bg-[#111827] text-white border-[#111827]"
+                  : "border-gray-300"
               }`}
             >
               الآراء ({testimonials.length})
@@ -647,7 +717,10 @@ export default function AdminPage() {
 
         {activeTab === "projects" && (
           <div className="space-y-6">
-            <form onSubmit={handleCreateProject} className="border border-gray-200 rounded-2xl p-6 space-y-4">
+            <form
+              onSubmit={handleCreateProject}
+              className="border border-gray-200 rounded-2xl p-6 space-y-4"
+            >
               <h2 className="font-bold text-base">إضافة مشروع منفّذ</h2>
               <div className="grid gap-4 sm:grid-cols-2">
                 <input
@@ -692,7 +765,6 @@ export default function AdminPage() {
                 />
               </div>
 
-              {/* رفع صور متعددة وحفظها في قاعدة البيانات */}
               <div className="border border-dashed border-gray-300 rounded-xl p-4 bg-gray-50/60 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div>
@@ -765,7 +837,10 @@ export default function AdminPage() {
 
             <div className="border border-gray-200 rounded-2xl divide-y">
               {projects.map((p) => (
-                <div key={p.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
+                <div
+                  key={p.id}
+                  className="p-4 flex flex-wrap items-center justify-between gap-3"
+                >
                   <div className="flex items-center gap-3">
                     {p.images?.[0]?.url && (
                       <img
@@ -805,7 +880,10 @@ export default function AdminPage() {
 
         {activeTab === "finance" && (
           <div className="space-y-6">
-            <form onSubmit={handleCreateFinance} className="border border-gray-200 rounded-2xl p-6 space-y-4">
+            <form
+              onSubmit={handleCreateFinance}
+              className="border border-gray-200 rounded-2xl p-6 space-y-4"
+            >
               <h2 className="font-bold text-base">تسجيل دفعة / إشعار مالي (SAR)</h2>
               <div className="grid gap-4 sm:grid-cols-3">
                 <select
@@ -864,7 +942,10 @@ export default function AdminPage() {
                   ))}
                 </select>
               </div>
-              <button type="submit" className="bg-[#111827] text-white rounded-lg px-5 py-2 text-xs font-medium cursor-pointer">
+              <button
+                type="submit"
+                className="bg-[#111827] text-white rounded-lg px-5 py-2 text-xs font-medium cursor-pointer"
+              >
                 حفظ الإشعار المالي
               </button>
             </form>
@@ -874,7 +955,10 @@ export default function AdminPage() {
                 <p className="p-6 text-sm text-gray-500">لا توجد عمليات مالية مسجلة حتى الآن.</p>
               ) : (
                 finances.map((f) => (
-                  <div key={f.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div
+                    key={f.id}
+                    className="p-4 flex flex-wrap items-center justify-between gap-3"
+                  >
                     <div>
                       <p className="font-semibold text-sm">{f.title}</p>
                       <p className="text-xs text-gray-500">
@@ -910,27 +994,28 @@ export default function AdminPage() {
         {activeTab === "reviews" && (
           <div className="border border-gray-200 rounded-2xl divide-y">
             {testimonials.length === 0 ? (
-              <p className="p-6 text-sm text-gray-500">لا توجد تقييمات حتى الآن.</p>
+              <p className="p-6 text-sm text-gray-500">لا توجد تقييمات مسجلة حتى الآن.</p>
             ) : (
               testimonials.map((t) => (
-                <div key={t.id} className="p-4 flex flex-wrap items-start justify-between gap-4">
-                  <div className="space-y-1 max-w-2xl">
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm">{t.clientName}</span>
-                      {t.roleOrOrg && <span className="text-xs text-gray-500">({t.roleOrOrg})</span>}
-                      <span className="text-xs text-amber-600">{"★".repeat(t.rating)}</span>
-                      <span
-                        className={`text-[11px] px-2 py-0.5 rounded ${
-                          t.approved ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-800"
-                        }`}
-                      >
-                        {t.approved ? "منشور" : "بانتظار الاعتماد"}
-                      </span>
-                    </div>
-                    <p className="text-sm text-gray-700">{t.commentAr}</p>
-                    {t.project && (
-                      <p className="text-xs text-gray-500">المشروع: {t.project.titleAr}</p>
-                    )}
+                <div
+                  key={t.id}
+                  className="p-4 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="space-y-1">
+                    <p className="font-semibold text-sm">
+                      {t.clientName}{" "}
+                      {t.roleOrOrg ? (
+                        <span className="text-xs font-normal text-gray-500">
+                          — {t.roleOrOrg}
+                        </span>
+                      ) : null}
+                    </p>
+                    <p className="text-xs text-gray-600">{t.commentAr}</p>
+                    <p className="text-[11px] text-gray-400">
+                      التقييم: {t.rating}/5
+                      {t.project?.titleAr ? ` • المشروع: ${t.project.titleAr}` : ""} •{" "}
+                      {t.approved ? "معتمد" : "بانتظار الاعتماد"}
+                    </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -938,7 +1023,7 @@ export default function AdminPage() {
                       onClick={() => handleApproveTestimonial(t.id, !t.approved)}
                       className="text-xs border border-gray-300 rounded-lg px-3 py-1.5 hover:bg-gray-50 cursor-pointer"
                     >
-                      {t.approved ? "إخفاء" : "اعتماد ونشر"}
+                      {t.approved ? "إلغاء الاعتماد" : "اعتماد"}
                     </button>
                     <button
                       type="button"
