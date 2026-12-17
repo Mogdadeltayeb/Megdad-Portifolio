@@ -7,7 +7,8 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (!(await isAdminAuthenticated(req))) {
+    const authed = await isAdminAuthenticated(req);
+    if (!authed) {
       return NextResponse.json(
         { error: "غير مصرح لك بالوصول" },
         { status: 401 }
@@ -15,22 +16,44 @@ export async function PATCH(
     }
 
     const { id } = await context.params;
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { error: "بيانات التحديث غير صالحة" },
+        { status: 400 }
+      );
+    }
+
+    const payload = body as Record<string, unknown>;
+    const data: Record<string, unknown> = {};
+
+    if (payload.approved !== undefined) {
+      data.approved = Boolean(payload.approved);
+    }
+    if (payload.commentAr !== undefined) {
+      data.commentAr = String(payload.commentAr ?? "").trim();
+    }
 
     const updated = await prisma.testimonial.update({
       where: { id },
-      data: {
-        ...(body.approved !== undefined ? { approved: Boolean(body.approved) } : {}),
-        ...(body.commentAr !== undefined ? { commentAr: String(body.commentAr).trim() } : {}),
-      },
+      data,
     });
 
     return NextResponse.json({ testimonial: updated }, { status: 200 });
-  } catch (error: any) {
-    if (error?.code === "P2025") {
+  } catch (error: unknown) {
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+    if (code === "P2025") {
       return NextResponse.json({ error: "التقييم غير موجود" }, { status: 404 });
     }
-    return NextResponse.json({ error: "تعذر تحديث التقييم" }, { status: 500 });
+    console.error("PATCH /api/admin/testimonials/[id] error:", error);
+    const message = error instanceof Error ? error.message : "خطأ غير معروف";
+    return NextResponse.json(
+      { error: `تعذر تحديث التقييم: ${message}` },
+      { status: 500 }
+    );
   }
 }
 
@@ -39,7 +62,8 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (!(await isAdminAuthenticated(req))) {
+    const authed = await isAdminAuthenticated(req);
+    if (!authed) {
       return NextResponse.json(
         { error: "غير مصرح لك بالوصول" },
         { status: 401 }
@@ -49,10 +73,19 @@ export async function DELETE(
     const { id } = await context.params;
     await prisma.testimonial.delete({ where: { id } });
     return NextResponse.json({ deleted: true, id }, { status: 200 });
-  } catch (error: any) {
-    if (error?.code === "P2025") {
+  } catch (error: unknown) {
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+    if (code === "P2025") {
       return NextResponse.json({ error: "التقييم غير موجود" }, { status: 404 });
     }
-    return NextResponse.json({ error: "تعذر حذف التقييم" }, { status: 500 });
+    console.error("DELETE /api/admin/testimonials/[id] error:", error);
+    const message = error instanceof Error ? error.message : "خطأ غير معروف";
+    return NextResponse.json(
+      { error: `تعذر حذف التقييم: ${message}` },
+      { status: 500 }
+    );
   }
 }

@@ -16,11 +16,19 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const password = typeof body?.password === "string" ? body.password.trim() : "";
+    const body = await req.json().catch(() => null);
+    const password =
+      typeof body?.password === "string" ? body.password.trim() : "";
     const secret = process.env.ADMIN_SECRET?.trim();
 
-    if (!secret || !password || password !== secret) {
+    if (!secret) {
+      return NextResponse.json(
+        { error: "إعداد ADMIN_SECRET غير متوفر على الخادم" },
+        { status: 500 }
+      );
+    }
+
+    if (!password || password !== secret) {
       return NextResponse.json(
         { error: "بيانات الدخول غير صحيحة" },
         { status: 401 }

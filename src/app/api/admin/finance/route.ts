@@ -1,22 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
-import { FinanceType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
 
+type FinanceKind = "INCOME" | "EXPENSE";
+
 export async function GET(req: NextRequest) {
   try {
-    if (!(await isAdminAuthenticated(req))) {
+    const authed = await isAdminAuthenticated(req);
+    if (!authed) {
       return NextResponse.json(
-        { error: "غير مصرح لك بالوصول" },
+        { error: "غير مصرح بالوصول" },
         { status: 401 }
       );
     }
 
     const typeParam = req.nextUrl.searchParams.get("type");
-    const validType =
-      typeParam === "INCOME" || typeParam === "EXPENSE"
-        ? (typeParam as FinanceType)
-        : undefined;
+    const validType: FinanceKind | undefined =
+      typeParam === "INCOME" || typeParam === "EXPENSE" ? typeParam : undefined;
 
     const records = await prisma.financeRecord.findMany({
       where: validType ? { type: validType } : undefined,
@@ -32,7 +32,7 @@ export async function GET(req: NextRequest) {
     let totalExpenseSar = 0;
 
     const formatted = records.map((r) => {
-      const amount = Number(r.amountSar);
+      const amount = Number(r.amountSar) || 0;
       if (r.type === "INCOME") totalIncomeSar += amount;
       else totalExpenseSar += amount;
 
@@ -56,8 +56,9 @@ export async function GET(req: NextRequest) {
     );
   } catch (error) {
     console.error("GET /api/admin/finance error:", error);
+    const message = error instanceof Error ? error.message : "خطأ غير معروف";
     return NextResponse.json(
-      { error: "تعذر جلب السجلات المالية" },
+      { error: `تعذر جلب السجلات المالية: ${message}` },
       { status: 500 }
     );
   }
@@ -65,14 +66,22 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    if (!(await isAdminAuthenticated(req))) {
+    const authed = await isAdminAuthenticated(req);
+    if (!authed) {
       return NextResponse.json(
-        { error: "غير مصرح لك بالوصول" },
+        { error: "غير مصرح بالوصول" },
         { status: 401 }
       );
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { error: "بيانات الطلب غير صالحة" },
+        { status: 400 }
+      );
+    }
+
     const {
       type,
       title,
@@ -83,7 +92,7 @@ export async function POST(req: NextRequest) {
       notes,
       occurredAt,
       projectId,
-    } = body;
+    } = body as Record<string, unknown>;
 
     if (type !== "INCOME" && type !== "EXPENSE") {
       return NextResponse.json(
@@ -93,7 +102,8 @@ export async function POST(req: NextRequest) {
     }
 
     const numericAmount = Number(amountSar);
-    if (!title || Number.isNaN(numericAmount) || numericAmount <= 0) {
+    const cleanTitle = typeof title === "string" ? title.trim() : "";
+    if (!cleanTitle || Number.isNaN(numericAmount) || numericAmount <= 0) {
       return NextResponse.json(
         { error: "العنوان ومبلغ SAR أكبر من صفر مطلوبان" },
         { status: 400 }
@@ -101,9 +111,9 @@ export async function POST(req: NextRequest) {
     }
 
     let validProjectId: string | null = null;
-    if (projectId) {
+    if (typeof projectId === "string" && projectId.trim()) {
       const proj = await prisma.project.findUnique({
-        where: { id: String(projectId) },
+        where: { id: projectId.trim() },
         select: { id: true },
       });
       if (!proj) {
@@ -115,16 +125,24 @@ export async function POST(req: NextRequest) {
       validProjectId = proj.id;
     }
 
+    const parsedDate =
+      typeof occurredAt === "string" && occurredAt.trim()
+        ? new Date(occurredAt)
+        : new Date();
+
     const created = await prisma.financeRecord.create({
       data: {
         type,
-        title: String(title).trim(),
-        clientName: clientName ? String(clientName).trim() : null,
-        receiptNumber: receiptNumber ? String(receiptNumber).trim() : null,
-        category: category ? String(category).trim() : null,
+        title: cleanTitle,
+        clientName: typeof clientName === "string" && clientName.trim() ? clientName.trim() : null,
+        receiptNumber:
+          typeof receiptNumber === "string" && receiptNumber.trim()
+            ? receiptNumber.trim()
+            : null,
+        category: typeof category === "string" && category.trim() ? category.trim() : null,
         amountSar: numericAmount.toFixed(2),
-        notes: notes ? String(notes).trim() : null,
-        occurredAt: occurredAt ? new Date(occurredAt) : new Date(),
+        notes: typeof notes === "string" && notes.trim() ? notes.trim() : null,
+        occurredAt: Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate,
         projectId: validProjectId,
       },
       include: {
@@ -135,13 +153,14 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json(
-      { record: { ...created, amountSar: Number(created.amountSar) } },
+      { record: { ...created, amountSar: Number(created.amountSar) || 0 } },
       { status: 201 }
     );
   } catch (error) {
     console.error("POST /api/admin/finance error:", error);
+    const message = error instanceof Error ? error.message : "خطأ غير معروف";
     return NextResponse.json(
-      { error: "تعذر إضافة السجل المالي" },
+      { error: `تعذر إضافة السجل المالي: ${message}` },
       { status: 500 }
     );
   }

@@ -1,41 +1,69 @@
 import { NextRequest, NextResponse } from "next/server";
-import { FinanceType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+
+type FinanceKind = "INCOME" | "EXPENSE";
 
 export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (!(await isAdminAuthenticated(req))) {
+    const authed = await isAdminAuthenticated(req);
+    if (!authed) {
       return NextResponse.json(
-        { error: "غير مصرح لك بالوصول" },
+        { error: "غير مصرح بالوصول" },
         { status: 401 }
       );
     }
 
     const { id } = await context.params;
-    const body = await req.json();
-
-    const data: Record<string, unknown> = {};
-    if (body.type === "INCOME" || body.type === "EXPENSE") {
-      data.type = body.type as FinanceType;
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { error: "بيانات التحديث غير صالحة" },
+        { status: 400 }
+      );
     }
-    if (body.title !== undefined) data.title = String(body.title).trim();
-    if (body.category !== undefined)
-      data.category = body.category ? String(body.category).trim() : null;
-    if (body.amountSar !== undefined) {
-      const amt = Number(body.amountSar);
+
+    const payload = body as Record<string, unknown>;
+    const data: Record<string, unknown> = {};
+
+    if (payload.type === "INCOME" || payload.type === "EXPENSE") {
+      data.type = payload.type as FinanceKind;
+    }
+    if (payload.title !== undefined) {
+      const cleanTitle = String(payload.title ?? "").trim();
+      if (!cleanTitle) {
+        return NextResponse.json({ error: "العنوان مطلوب" }, { status: 400 });
+      }
+      data.title = cleanTitle;
+    }
+    if (payload.category !== undefined) {
+      data.category =
+        typeof payload.category === "string" && payload.category.trim()
+          ? payload.category.trim()
+          : null;
+    }
+    if (payload.amountSar !== undefined) {
+      const amt = Number(payload.amountSar);
       if (Number.isNaN(amt) || amt <= 0) {
         return NextResponse.json({ error: "مبلغ SAR غير صالح" }, { status: 400 });
       }
       data.amountSar = amt.toFixed(2);
     }
-    if (body.notes !== undefined)
-      data.notes = body.notes ? String(body.notes).trim() : null;
-    if (body.occurredAt !== undefined)
-      data.occurredAt = new Date(body.occurredAt);
+    if (payload.notes !== undefined) {
+      data.notes =
+        typeof payload.notes === "string" && payload.notes.trim()
+          ? payload.notes.trim()
+          : null;
+    }
+    if (payload.occurredAt !== undefined) {
+      const parsed = new Date(String(payload.occurredAt));
+      if (!Number.isNaN(parsed.getTime())) {
+        data.occurredAt = parsed;
+      }
+    }
 
     const updated = await prisma.financeRecord.update({
       where: { id },
@@ -43,13 +71,18 @@ export async function PATCH(
     });
 
     return NextResponse.json(
-      { record: { ...updated, amountSar: Number(updated.amountSar) } },
+      { record: { ...updated, amountSar: Number(updated.amountSar) || 0 } },
       { status: 200 }
     );
-  } catch (error: any) {
-    if (error?.code === "P2025") {
+  } catch (error: unknown) {
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+    if (code === "P2025") {
       return NextResponse.json({ error: "السجل غير موجود" }, { status: 404 });
     }
+    console.error("PATCH /api/admin/finance/[id] error:", error);
     return NextResponse.json({ error: "تعذر تحديث السجل" }, { status: 500 });
   }
 }
@@ -59,9 +92,10 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (!(await isAdminAuthenticated(req))) {
+    const authed = await isAdminAuthenticated(req);
+    if (!authed) {
       return NextResponse.json(
-        { error: "غير مصرح لك بالوصول" },
+        { error: "غير مصرح بالوصول" },
         { status: 401 }
       );
     }
@@ -69,10 +103,15 @@ export async function DELETE(
     const { id } = await context.params;
     await prisma.financeRecord.delete({ where: { id } });
     return NextResponse.json({ deleted: true, id }, { status: 200 });
-  } catch (error: any) {
-    if (error?.code === "P2025") {
+  } catch (error: unknown) {
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+    if (code === "P2025") {
       return NextResponse.json({ error: "السجل غير موجود" }, { status: 404 });
     }
+    console.error("DELETE /api/admin/finance/[id] error:", error);
     return NextResponse.json({ error: "تعذر حذف السجل" }, { status: 500 });
   }
 }

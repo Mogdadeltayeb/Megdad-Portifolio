@@ -7,37 +7,69 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (!(await isAdminAuthenticated(req))) {
+    const authed = await isAdminAuthenticated(req);
+    if (!authed) {
       return NextResponse.json(
-        { error: "غير مصرح لك بالوصول" },
+        { error: "غير مصرح بالوصول" },
         { status: 401 }
       );
     }
 
     const { id } = await context.params;
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { error: "بيانات التحديث غير صالحة" },
+        { status: 400 }
+      );
+    }
 
+    const payload = body as Record<string, unknown>;
     const data: Record<string, unknown> = {};
-    if (body.titleAr !== undefined) data.titleAr = String(body.titleAr).trim();
-    if (body.titleEn !== undefined) data.titleEn = String(body.titleEn).trim();
-    if (body.summaryAr !== undefined)
-      data.summaryAr = body.summaryAr ? String(body.summaryAr).trim() : null;
-    if (body.summaryEn !== undefined)
-      data.summaryEn = body.summaryEn ? String(body.summaryEn).trim() : null;
-    if (body.stack !== undefined) data.stack = String(body.stack).trim();
-    if (body.liveUrl !== undefined)
-      data.liveUrl = body.liveUrl ? String(body.liveUrl).trim() : null;
-    if (body.featured !== undefined) data.featured = Boolean(body.featured);
 
-    if (Array.isArray(body.images)) {
+    if (payload.titleAr !== undefined) {
+      data.titleAr = String(payload.titleAr ?? "").trim();
+    }
+    if (payload.titleEn !== undefined) {
+      data.titleEn = String(payload.titleEn ?? "").trim();
+    }
+    if (payload.summaryAr !== undefined) {
+      const val = String(payload.summaryAr ?? "").trim();
+      data.summaryAr = val || null;
+    }
+    if (payload.summaryEn !== undefined) {
+      const val = String(payload.summaryEn ?? "").trim();
+      data.summaryEn = val || null;
+    }
+    if (payload.stack !== undefined) {
+      data.stack = String(payload.stack ?? "").trim();
+    }
+    if (payload.liveUrl !== undefined) {
+      const val = String(payload.liveUrl ?? "").trim();
+      data.liveUrl = val || null;
+    }
+    if (payload.featured !== undefined) {
+      data.featured = Boolean(payload.featured);
+    }
+
+    if (Array.isArray(payload.images)) {
+      const validImages = payload.images
+        .filter(
+          (img): img is { url: string; altAr?: unknown; altEn?: unknown; sortOrder?: unknown } =>
+            Boolean(img) &&
+            typeof (img as { url?: unknown }).url === "string" &&
+            (img as { url: string }).url.trim().length > 0
+        )
+        .map((img, idx) => ({
+          url: img.url.trim(),
+          altAr: typeof img.altAr === "string" && img.altAr.trim() ? img.altAr.trim() : null,
+          altEn: typeof img.altEn === "string" && img.altEn.trim() ? img.altEn.trim() : null,
+          sortOrder: typeof img.sortOrder === "number" ? img.sortOrder : idx,
+        }));
+
       data.images = {
         deleteMany: {},
-        create: body.images.map((img: any, idx: number) => ({
-          url: String(img.url).trim(),
-          altAr: img.altAr ? String(img.altAr).trim() : null,
-          altEn: img.altEn ? String(img.altEn).trim() : null,
-          sortOrder: typeof img.sortOrder === "number" ? img.sortOrder : idx,
-        })),
+        create: validImages,
       };
     }
 
@@ -48,13 +80,18 @@ export async function PATCH(
     });
 
     return NextResponse.json({ project }, { status: 200 });
-  } catch (error: any) {
-    if (error?.code === "P2025") {
+  } catch (error: unknown) {
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+    if (code === "P2025") {
       return NextResponse.json({ error: "المشروع غير موجود" }, { status: 404 });
     }
     console.error("PATCH /api/admin/projects/[id] error:", error);
+    const message = error instanceof Error ? error.message : "خطأ غير معروف";
     return NextResponse.json(
-      { error: "تعذر تحديث المشروع" },
+      { error: `تعذر تحديث المشروع: ${message}` },
       { status: 500 }
     );
   }
@@ -65,9 +102,10 @@ export async function DELETE(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    if (!(await isAdminAuthenticated(req))) {
+    const authed = await isAdminAuthenticated(req);
+    if (!authed) {
       return NextResponse.json(
-        { error: "غير مصرح لك بالوصول" },
+        { error: "غير مصرح بالوصول" },
         { status: 401 }
       );
     }
@@ -75,13 +113,18 @@ export async function DELETE(
     const { id } = await context.params;
     await prisma.project.delete({ where: { id } });
     return NextResponse.json({ deleted: true, id }, { status: 200 });
-  } catch (error: any) {
-    if (error?.code === "P2025") {
+  } catch (error: unknown) {
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? String((error as { code?: unknown }).code)
+        : "";
+    if (code === "P2025") {
       return NextResponse.json({ error: "المشروع غير موجود" }, { status: 404 });
     }
     console.error("DELETE /api/admin/projects/[id] error:", error);
+    const message = error instanceof Error ? error.message : "خطأ غير معروف";
     return NextResponse.json(
-      { error: "تعذر حذف المشروع" },
+      { error: `تعذر حذف المشروع: ${message}` },
       { status: 500 }
     );
   }

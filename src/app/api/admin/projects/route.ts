@@ -22,8 +22,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ projects }, { status: 200 });
   } catch (error) {
     console.error("GET /api/admin/projects error:", error);
+    const message = error instanceof Error ? error.message : "خطأ غير معروف";
     return NextResponse.json(
-      { error: "تعذر تحميل قائمة المشاريع" },
+      { error: `تعذر تحميل قائمة المشاريع: ${message}` },
       { status: 500 }
     );
   }
@@ -109,8 +110,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ project }, { status: 201 });
   } catch (error) {
     console.error("POST /api/admin/projects error:", error);
+    const message = error instanceof Error ? error.message : "خطأ غير معروف";
     return NextResponse.json(
-      { error: "تعذر إنشاء المشروع" },
+      { error: `تعذر إنشاء المشروع: ${message}` },
       { status: 500 }
     );
   }

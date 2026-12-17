@@ -4,9 +4,10 @@ import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 export async function GET(req: NextRequest) {
   try {
-    if (!(await isAdminAuthenticated(req))) {
+    const authed = await isAdminAuthenticated(req);
+    if (!authed) {
       return NextResponse.json(
-        { error: "غير مصرح لك بالوصول" },
+        { error: "غير مصرح بالوصول" },
         { status: 401 }
       );
     }
@@ -17,9 +18,14 @@ export async function GET(req: NextRequest) {
         project: { select: { id: true, titleAr: true } },
       },
     });
+
     return NextResponse.json({ testimonials }, { status: 200 });
   } catch (error) {
     console.error("GET /api/admin/testimonials error:", error);
-    return NextResponse.json({ error: "تعذر جلب التقييمات" }, { status: 500 });
+    const message = error instanceof Error ? error.message : "خطأ غير معروف";
+    return NextResponse.json(
+      { error: `تعذر جلب التقييمات: ${message}` },
+      { status: 500 }
+    );
   }
 }
