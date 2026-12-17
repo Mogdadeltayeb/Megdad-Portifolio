@@ -33,18 +33,19 @@ export default function ShowcaseSlider() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setZoomed(false);
-      } else if (!zoomed && e.key === "ArrowLeft") {
+      } else if (e.key === "ArrowLeft") {
         setActiveIndex((prev) => (prev === 0 ? total - 1 : prev - 1));
-      } else if (!zoomed && e.key === "ArrowRight") {
+      } else if (e.key === "ArrowRight") {
         setActiveIndex((prev) => (prev === total - 1 ? 0 : prev + 1));
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [total, zoomed]);
+  }, [total]);
 
   return (
     <section
+      aria-roledescription="carousel"
       aria-label={lang === "ar" ? "معرض الصور" : "Image Carousel"}
       className="bg-[#ECEEEF] py-12 md:py-16 border-y border-[#E5E7EB]"
     >
@@ -62,7 +63,7 @@ export default function ShowcaseSlider() {
             <img
               key={currentSrc}
               src={currentSrc}
-              alt={`Slide ${activeIndex + 1}`}
+              alt={`${lang === "ar" ? "شريحة" : "Slide"} ${activeIndex + 1}`}
               decoding="async"
               loading="eager"
               onClick={() => setZoomed(true)}
@@ -118,6 +119,7 @@ export default function ShowcaseSlider() {
                   type="button"
                   onClick={() => setActiveIndex(index)}
                   aria-label={`${lang === "ar" ? "شريحة" : "Slide"} ${index + 1}`}
+                  aria-current={isActive ? "true" : undefined}
                   className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center transition-all duration-200 cursor-pointer ${
                     isActive
                       ? "bg-[#C8102E] text-white ring-2 ring-white scale-110"
@@ -137,6 +139,7 @@ export default function ShowcaseSlider() {
         <div
           role="dialog"
           aria-modal="true"
+          aria-label={`${lang === "ar" ? "معاينة الشريحة" : "Slide Preview"} ${activeIndex + 1}`}
           onClick={() => setZoomed(false)}
           className="fixed inset-0 z-50 bg-black/90 backdrop-blur-xs p-4 sm:p-8 flex items-center justify-center"
         >
@@ -154,7 +157,7 @@ export default function ShowcaseSlider() {
             </button>
             <img
               src={currentSrc}
-              alt={`Slide ${activeIndex + 1}`}
+              alt={`${lang === "ar" ? "شريحة" : "Slide"} ${activeIndex + 1}`}
               className="max-h-[82vh] w-auto max-w-full object-contain shadow-2xl"
             />
           </div>

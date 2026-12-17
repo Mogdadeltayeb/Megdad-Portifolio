@@ -7,6 +7,10 @@ import { useLanguage } from "@/context/language-context";
 export default function Navbar() {
   const { lang, t, toggleLang } = useLanguage();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [logoError, setLogoError] = useState(false);
+
+  const displayName = lang === "ar" ? "المقداد الطيب" : "Al-Mogdad Al-Tayeb";
+  const initials = lang === "ar" ? "م ط" : "AT";
 
   const navLinks = [
     { href: "#home", label: t.nav.home, active: true },
@@ -22,13 +26,20 @@ export default function Navbar() {
       <div className="max-w-6xl mx-auto px-6 h-20 flex items-center justify-between gap-4">
         {/* اللوقو المكبّر والاسم بجانبه مباشرة */}
         <a href="#home" className="flex items-center gap-3.5 shrink-0 group">
-          <img
-            src="/logo.png"
-            alt="Al-Mogdad Al-Tayeb Logo"
-            className="h-12 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
-          />
+          {!logoError ? (
+            <img
+              src="/logo.png"
+              alt={`${displayName} Logo`}
+              onError={() => setLogoError(true)}
+              className="h-12 w-auto object-contain transition-transform duration-200 group-hover:scale-105"
+            />
+          ) : (
+            <span className="h-10 px-2.5 rounded-md bg-[#C8102E] text-white font-extrabold text-sm flex items-center justify-center">
+              {initials}
+            </span>
+          )}
           <span className="font-extrabold text-base sm:text-lg tracking-tight text-[#111827] whitespace-nowrap">
-            {lang === "ar" ? "المقداد الطيب" : "Al-Mogdad Al-Tayeb"}
+            {displayName}
           </span>
         </a>
 
@@ -50,6 +61,7 @@ export default function Navbar() {
 
           {/* زر تبديل اللغة */}
           <button
+            type="button"
             onClick={toggleLang}
             className="px-3.5 py-1.5 rounded-full border border-[#E5E7EB] bg-white text-xs font-semibold text-[#111827] hover:border-[#C8102E] hover:text-[#C8102E] transition-colors cursor-pointer whitespace-nowrap"
           >
@@ -60,15 +72,18 @@ export default function Navbar() {
         {/* أزرار الجوال */}
         <div className="flex items-center gap-3 md:hidden shrink-0">
           <button
+            type="button"
             onClick={toggleLang}
             className="px-3 py-1 rounded-full border border-[#E5E7EB] bg-white text-xs font-semibold text-[#111827] whitespace-nowrap"
           >
             {lang === "en" ? "عربي" : "EN"}
           </button>
           <button
+            type="button"
             onClick={() => setMobileOpen(!mobileOpen)}
             aria-label="Toggle Menu"
-            className="p-2 text-[#111827]"
+            aria-expanded={mobileOpen}
+            className="p-2 text-[#111827] cursor-pointer"
           >
             {mobileOpen ? <X size={22} /> : <Menu size={22} />}
           </button>

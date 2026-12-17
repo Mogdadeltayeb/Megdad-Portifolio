@@ -50,6 +50,15 @@ interface TestimonialItem {
 const ARABIC_REGEX = /[\u0600-\u06FF]/;
 const DISALLOWED_TECH_CHARS = /[:;!?()[\]{}<>@#$%^&*=\\|~`"]/;
 const MAX_TECH_TAGS = 6;
+const REQUEST_TIMEOUT_MS = 10000;
+
+function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(input, { ...init, signal: controller.signal }).finally(() => {
+    window.clearTimeout(timer);
+  });
+}
 
 function parseTechTags(rawStack: string): string[] {
   if (!rawStack) return [];
@@ -140,11 +149,6 @@ function StackTagsInput({
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
 
-    if (ARABIC_REGEX.test(val)) {
-      setFieldError("اكتب أسماء التقنيات فقط (مثل: Next.js, PostgreSQL, Prisma).");
-      return;
-    }
-
     if (val.includes(",") || val.includes("•")) {
       const parts = val.split(/[,•]+/);
       const tail = parts.pop() ?? "";
@@ -155,7 +159,12 @@ function StackTagsInput({
       return;
     }
 
-    setError(null);
+    if (ARABIC_REGEX.test(val)) {
+      setFieldError("اكتب أسماء التقنيات الإنجليزية فقط (مثل: Next.js, PostgreSQL, Prisma).");
+    } else {
+      setError(null);
+    }
+
     setInputValue(val);
   };
 
@@ -180,7 +189,7 @@ function StackTagsInput({
               type="button"
               onClick={() => removeTag(idx)}
               aria-label={`Remove ${tag}`}
-              className="text-gray-300 hover:text-white transition-colors"
+              className="text-gray-300 hover:text-white transition-colors cursor-pointer"
             >
               <X size={12} />
             </button>
@@ -204,7 +213,7 @@ function StackTagsInput({
             <button
               type="button"
               onClick={() => validateAndAddTag(inputValue)}
-              className="shrink-0 rounded bg-gray-100 hover:bg-gray-200 text-gray-700 p-1 transition-colors"
+              className="shrink-0 rounded bg-gray-100 hover:bg-gray-200 text-gray-700 p-1 transition-colors cursor-pointer"
               title="إضافة تقنية"
             >
               <Plus size={14} />
@@ -300,9 +309,9 @@ export default function AdminPage() {
     setLoading(true);
     try {
       const [finRes, projRes, revRes] = await Promise.all([
-        fetch("/api/admin/finance"),
-        fetch("/api/admin/projects"),
-        fetch("/api/admin/testimonials"),
+        fetchWithTimeout("/api/admin/finance", { cache: "no-store" }),
+        fetchWithTimeout("/api/admin/projects", { cache: "no-store" }),
+        fetchWithTimeout("/api/admin/testimonials", { cache: "no-store" }),
       ]);
 
       if (finRes.status === 401 || projRes.status === 401) {
@@ -324,6 +333,8 @@ export default function AdminPage() {
         const d = await revRes.json();
         setTestimonials(d.testimonials || []);
       }
+    } catch {
+      setStatusMsg("تعذر تحميل بيانات لوحة الإدارة أو انتهت مهلة الاتصال.");
     } finally {
       setLoading(false);
     }
@@ -336,18 +347,22 @@ export default function AdminPage() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setAuthError("");
-    const res = await fetch("/api/admin/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      setAuthError(err.error || "بيانات الدخول غير صحيحة");
-      return;
+    try {
+      const res = await fetchWithTimeout("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setAuthError(err.error || "بيانات الدخول غير صحيحة");
+        return;
+      }
+      setPassword("");
+      await loadAll();
+    } catch {
+      setAuthError("تعذر الاتصال بالخادم، حاول مرة أخرى.");
     }
-    setPassword("");
-    await loadAll();
   }
 
   async function handleFilesChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -369,8 +384,9 @@ export default function AdminPage() {
         })
       );
       setUploadedImages((prev) => [...prev, ...converted]);
-    } catch (err: any) {
-      setStatusMsg(err?.message || "حدث خطأ أثناء معالجة الصور");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "حدث خطأ أثناء معالجة الصور";
+      setStatusMsg(message);
     } finally {
       setUploadingImages(false);
       e.target.value = "";
@@ -408,67 +424,79 @@ export default function AdminPage() {
       sortOrder: idx,
     }));
 
-    const res = await fetch("/api/admin/projects", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        titleAr,
-        titleEn,
-        summaryAr,
-        stack: formattedStack,
-        liveUrl,
-        featured,
-        images,
-      }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      setStatusMsg(err.error || "تعذر حفظ المشروع");
-      return;
+    try {
+      const res = await fetchWithTimeout("/api/admin/projects", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          titleAr,
+          titleEn,
+          summaryAr,
+          stack: formattedStack,
+          liveUrl,
+          featured,
+          images,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setStatusMsg(err.error || "تعذر حفظ المشروع");
+        return;
+      }
+      setTitleAr("");
+      setTitleEn("");
+      setSummaryAr("");
+      setStack("");
+      setLiveUrl("");
+      setUploadedImages([]);
+      setFeatured(false);
+      setStatusMsg("تم حفظ المشروع وصوره في قاعدة البيانات وتوليد رابط التقييم الخاص به");
+      await loadAll();
+    } catch {
+      setStatusMsg("تعذر حفظ المشروع بسبب بطء أو انقطاع الاتصال.");
     }
-    setTitleAr("");
-    setTitleEn("");
-    setSummaryAr("");
-    setStack("");
-    setLiveUrl("");
-    setUploadedImages([]);
-    setFeatured(false);
-    setStatusMsg("تم حفظ المشروع وصوره في قاعدة البيانات وتوليد رابط التقييم الخاص به");
-    await loadAll();
   }
 
   async function handleDeleteProject(id: string) {
-    const res = await fetch(`/api/admin/projects/${id}`, { method: "DELETE" });
-    if (res.ok) await loadAll();
+    try {
+      const res = await fetchWithTimeout(`/api/admin/projects/${id}`, { method: "DELETE" });
+      if (res.ok) await loadAll();
+    } catch {
+      setStatusMsg("تعذر حذف المشروع حالياً.");
+    }
   }
 
   async function handleCreateFinance(e: React.FormEvent) {
     e.preventDefault();
     setStatusMsg("");
-    const res = await fetch("/api/admin/finance", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        type: finType,
-        title: finTitle,
-        clientName,
-        receiptNumber,
-        amountSar,
-        projectId: linkedProjectId || null,
-      }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      setStatusMsg(err.error || "تعذر حفظ القيد المالي");
-      return;
+    try {
+      const res = await fetchWithTimeout("/api/admin/finance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: finType,
+          title: finTitle,
+          clientName,
+          receiptNumber,
+          amountSar,
+          projectId: linkedProjectId || null,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setStatusMsg(err.error || "تعذر حفظ القيد المالي");
+        return;
+      }
+      setFinTitle("");
+      setClientName("");
+      setReceiptNumber("");
+      setAmountSar("");
+      setLinkedProjectId("");
+      setStatusMsg("تم تسجيل العملية المالية بنجاح");
+      await loadAll();
+    } catch {
+      setStatusMsg("تعذر حفظ القيد المالي حالياً.");
     }
-    setFinTitle("");
-    setClientName("");
-    setReceiptNumber("");
-    setAmountSar("");
-    setLinkedProjectId("");
-    setStatusMsg("تم تسجيل العملية المالية بنجاح");
-    await loadAll();
   }
 
   async function handleDeleteFinance(id: string) {
@@ -476,33 +504,48 @@ export default function AdminPage() {
     if (!confirmed) return;
 
     setStatusMsg("");
-    const res = await fetch(`/api/admin/finance/${id}`, { method: "DELETE" });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      setStatusMsg(err.error || "تعذر حذف العملية المالية");
-      return;
+    try {
+      const res = await fetchWithTimeout(`/api/admin/finance/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setStatusMsg(err.error || "تعذر حذف العملية المالية");
+        return;
+      }
+      setStatusMsg("تم حذف العملية المالية وتحديث الإجماليات");
+      await loadAll();
+    } catch {
+      setStatusMsg("تعذر حذف العملية المالية حالياً.");
     }
-    setStatusMsg("تم حذف العملية المالية وتحديث الإجماليات");
-    await loadAll();
   }
 
   async function handleApproveTestimonial(id: string, approved: boolean) {
-    const res = await fetch(`/api/admin/testimonials/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ approved }),
-    });
-    if (res.ok) await loadAll();
+    try {
+      const res = await fetchWithTimeout(`/api/admin/testimonials/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approved }),
+      });
+      if (res.ok) await loadAll();
+    } catch {
+      setStatusMsg("تعذر تحديث حالة التقييم حالياً.");
+    }
   }
 
   async function handleDeleteTestimonial(id: string) {
-    const res = await fetch(`/api/admin/testimonials/${id}`, { method: "DELETE" });
-    if (res.ok) await loadAll();
+    try {
+      const res = await fetchWithTimeout(`/api/admin/testimonials/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        setStatusMsg("تم حذف التقييم بنجاح");
+        await loadAll();
+      }
+    } catch {
+      setStatusMsg("تعذر حذف التقييم حالياً.");
+    }
   }
 
   function copyReviewLink(token: string) {
     const url = `${window.location.origin}/review?token=${token}`;
-    navigator.clipboard.writeText(url);
+    navigator.clipboard?.writeText(url);
     setStatusMsg(`تم نسخ رابط تقييم العميل: ${url}`);
   }
 
@@ -524,7 +567,7 @@ export default function AdminPage() {
             required
           />
           {authError && <p className="text-xs text-rose-600">{authError}</p>}
-          <button type="submit" className="w-full bg-[#111827] text-white rounded-lg py-2 text-sm font-medium">
+          <button type="submit" className="w-full bg-[#111827] text-white rounded-lg py-2 text-sm font-medium cursor-pointer">
             دخول
           </button>
         </form>
@@ -544,24 +587,27 @@ export default function AdminPage() {
           </div>
           <div className="flex gap-2">
             <button
+              type="button"
               onClick={() => setActiveTab("projects")}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
                 activeTab === "projects" ? "bg-[#111827] text-white border-[#111827]" : "border-gray-300"
               }`}
             >
               المشاريع ({projects.length})
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab("finance")}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
                 activeTab === "finance" ? "bg-[#111827] text-white border-[#111827]" : "border-gray-300"
               }`}
             >
               المالية ({finances.length})
             </button>
             <button
+              type="button"
               onClick={() => setActiveTab("reviews")}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
                 activeTab === "reviews" ? "bg-[#111827] text-white border-[#111827]" : "border-gray-300"
               }`}
             >
@@ -688,7 +734,7 @@ export default function AdminPage() {
                         <button
                           type="button"
                           onClick={() => handleRemoveImage(idx)}
-                          className="absolute top-1 left-1 bg-rose-600 text-white text-[10px] px-2 py-0.5 rounded hover:bg-rose-700"
+                          className="absolute top-1 left-1 bg-rose-600 text-white text-[10px] px-2 py-0.5 rounded hover:bg-rose-700 cursor-pointer"
                         >
                           حذف
                         </button>
@@ -699,7 +745,7 @@ export default function AdminPage() {
               </div>
 
               <div className="flex items-center justify-between">
-                <label className="flex items-center gap-2 text-xs">
+                <label className="flex items-center gap-2 text-xs cursor-pointer">
                   <input
                     type="checkbox"
                     checked={featured}
@@ -710,7 +756,7 @@ export default function AdminPage() {
                 <button
                   type="submit"
                   disabled={uploadingImages}
-                  className="bg-[#111827] text-white rounded-lg px-5 py-2 text-xs font-medium disabled:opacity-50"
+                  className="bg-[#111827] text-white rounded-lg px-5 py-2 text-xs font-medium disabled:opacity-50 cursor-pointer"
                 >
                   حفظ المشروع
                 </button>
@@ -739,14 +785,14 @@ export default function AdminPage() {
                     <button
                       type="button"
                       onClick={() => copyReviewLink(p.reviewToken)}
-                      className="text-xs border border-gray-300 rounded-lg px-3 py-1.5 hover:bg-gray-50"
+                      className="text-xs border border-gray-300 rounded-lg px-3 py-1.5 hover:bg-gray-50 cursor-pointer"
                     >
                       نسخ رابط التقييم للعميل
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteProject(p.id)}
-                      className="text-xs text-rose-600 border border-rose-200 rounded-lg px-3 py-1.5 hover:bg-rose-50"
+                      className="text-xs text-rose-600 border border-rose-200 rounded-lg px-3 py-1.5 hover:bg-rose-50 cursor-pointer"
                     >
                       حذف
                     </button>
@@ -818,7 +864,7 @@ export default function AdminPage() {
                   ))}
                 </select>
               </div>
-              <button type="submit" className="bg-[#111827] text-white rounded-lg px-5 py-2 text-xs font-medium">
+              <button type="submit" className="bg-[#111827] text-white rounded-lg px-5 py-2 text-xs font-medium cursor-pointer">
                 حفظ الإشعار المالي
               </button>
             </form>
@@ -890,14 +936,14 @@ export default function AdminPage() {
                     <button
                       type="button"
                       onClick={() => handleApproveTestimonial(t.id, !t.approved)}
-                      className="text-xs border border-gray-300 rounded-lg px-3 py-1.5 hover:bg-gray-50"
+                      className="text-xs border border-gray-300 rounded-lg px-3 py-1.5 hover:bg-gray-50 cursor-pointer"
                     >
                       {t.approved ? "إخفاء" : "اعتماد ونشر"}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteTestimonial(t.id)}
-                      className="text-xs text-rose-600 border border-rose-200 rounded-lg px-3 py-1.5 hover:bg-rose-50"
+                      className="text-xs text-rose-600 border border-rose-200 rounded-lg px-3 py-1.5 hover:bg-rose-50 cursor-pointer"
                     >
                       حذف
                     </button>

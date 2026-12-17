@@ -35,6 +35,7 @@ interface BlogPostItem {
 }
 
 const LONG_QUOTE_THRESHOLD = 170;
+const FETCH_TIMEOUT_MS = 8000;
 
 export default function TestimonialsAndBlog() {
   const { t, lang } = useLanguage();
@@ -47,7 +48,22 @@ export default function TestimonialsAndBlog() {
   useEffect(() => {
     let active = true;
 
-    fetch("/api/testimonials", { cache: "no-store" })
+    const testimonialsController = new AbortController();
+    const blogController = new AbortController();
+
+    const testimonialsTimeout = window.setTimeout(
+      () => testimonialsController.abort(),
+      FETCH_TIMEOUT_MS
+    );
+    const blogTimeout = window.setTimeout(
+      () => blogController.abort(),
+      FETCH_TIMEOUT_MS
+    );
+
+    fetch("/api/testimonials", {
+      cache: "no-store",
+      signal: testimonialsController.signal,
+    })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!active || !Array.isArray(data?.testimonials)) return;
@@ -72,21 +88,33 @@ export default function TestimonialsAndBlog() {
       })
       .catch(() => {
         if (active) setDbTestimonials(null);
+      })
+      .finally(() => {
+        window.clearTimeout(testimonialsTimeout);
       });
 
-    fetch("/api/blog", { cache: "no-store" })
+    fetch("/api/blog", {
+      cache: "no-store",
+      signal: blogController.signal,
+    })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (active && Array.isArray(data?.posts)) {
-          setDbPosts(data.posts.slice(0, 3));
-        }
+        if (!active || !Array.isArray(data?.posts)) return;
+        setDbPosts(data.posts.slice(0, 3));
       })
       .catch(() => {
         if (active) setDbPosts([]);
+      })
+      .finally(() => {
+        window.clearTimeout(blogTimeout);
       });
 
     return () => {
       active = false;
+      window.clearTimeout(testimonialsTimeout);
+      window.clearTimeout(blogTimeout);
+      testimonialsController.abort();
+      blogController.abort();
     };
   }, [lang]);
 

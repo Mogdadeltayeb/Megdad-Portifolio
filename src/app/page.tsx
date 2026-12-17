@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
 import ShowcaseSlider from "@/components/ShowcaseSlider";
@@ -15,8 +16,12 @@ export default function HomePage() {
       <ShowcaseSlider />
       <AboutSection />
       <SkillsSection />
-      <PortfolioSection />
-      <TestimonialsAndBlog />
+      <Suspense fallback={<div className="py-16 text-center text-sm text-gray-500">جاري تحميل المشاريع...</div>}>
+        <PortfolioSection />
+      </Suspense>
+      <Suspense fallback={<div className="py-16 text-center text-sm text-gray-500">جاري تحميل التقييمات والمقالات...</div>}>
+        <TestimonialsAndBlog />
+      </Suspense>
       <HireMeFooter />
     </main>
   );

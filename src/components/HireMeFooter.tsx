@@ -7,7 +7,7 @@ import { useLanguage } from "@/context/language-context";
 const WHATSAPP_PHONE = "966599616417";
 const LINKEDIN_URL = "https://www.linkedin.com/in/al-mogdad-al-tayeb/";
 const FACEBOOK_URL = "https://www.facebook.com/al.mogdad.al.tayeb.2025/";
-const CONTACT_EMAIL = "almogdadeltayeb@gmail.com";
+const CONTACT_EMAIL = "almogdadaltayeb@outlook.com";
 const PROFILE_IMAGE = "/person.png";
 
 function LinkedInIcon({ size = 17 }: { size?: number }) {
@@ -46,6 +46,7 @@ export default function HireMeFooter() {
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [imgError, setImgError] = useState(false);
+  const [logoError, setLogoError] = useState(false);
 
   const [sending, setSending] = useState(false);
   const [statusType, setStatusType] = useState<"idle" | "success" | "error">(
@@ -54,6 +55,7 @@ export default function HireMeFooter() {
   const [statusMessage, setStatusMessage] = useState("");
 
   const displayName = lang === "ar" ? "المقداد الطيب" : "Al-Mogdad Al-Tayeb";
+  const initials = lang === "ar" ? "م ط" : "AT";
 
   const localizedSuccessMessage =
     lang === "ar"
@@ -273,7 +275,7 @@ export default function HireMeFooter() {
                     className="w-full h-full object-cover object-top"
                   />
                 ) : (
-                  <span>AT</span>
+                  <span>{initials}</span>
                 )}
               </div>
               <h3 className="text-lg font-bold text-[#111827]">{displayName}</h3>
@@ -339,11 +341,18 @@ export default function HireMeFooter() {
         <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4">
           <a href="#home" className="flex items-center gap-3.5 shrink-0 group">
             <span className="bg-[#F8F9FA] rounded-md p-1.5 flex items-center justify-center transition-transform duration-200 group-hover:scale-105">
-              <img
-                src="/logo.png"
-                alt={displayName}
-                className="h-9 w-auto object-contain"
-              />
+              {!logoError ? (
+                <img
+                  src="/logo.png"
+                  alt={displayName}
+                  onError={() => setLogoError(true)}
+                  className="h-9 w-auto object-contain"
+                />
+              ) : (
+                <span className="h-9 px-2 flex items-center justify-center text-xs font-extrabold text-[#111827]">
+                  {initials}
+                </span>
+              )}
             </span>
             <span className="font-extrabold text-sm tracking-tight text-white whitespace-nowrap">
               {displayName}

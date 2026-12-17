@@ -38,8 +38,17 @@ export default function PortfolioSection() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/portfolio", { cache: "no-store" })
-      .then((res) => res.json())
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+
+    fetch("/api/portfolio", {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
       .then((data) => {
         if (active && Array.isArray(data.projects)) {
           setDbProjects(data.projects);
@@ -47,10 +56,15 @@ export default function PortfolioSection() {
       })
       .catch(() => {
         if (active) setDbProjects(null);
+      })
+      .finally(() => {
+        window.clearTimeout(timeoutId);
       });
 
     return () => {
       active = false;
+      window.clearTimeout(timeoutId);
+      controller.abort();
     };
   }, []);
 

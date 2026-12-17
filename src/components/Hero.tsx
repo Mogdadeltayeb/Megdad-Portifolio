@@ -14,6 +14,7 @@ export default function Hero() {
     lang === "ar"
       ? "مهندس بيانات وبرمجيات متكامل"
       : "Data & Software Engineer";
+  const initials = lang === "ar" ? "م ط" : "AT";
 
   return (
     <section
@@ -30,7 +31,7 @@ export default function Hero() {
           <p className="text-xs font-bold tracking-[0.2em] uppercase text-[#C8102E]">
             {t.hero.greeting}
           </p>
-          <h1 className="text-3xl sm:text-4xl lg:text-[42px] xl:text-5xl font-extrabold text-[#111827] leading-tight md:whitespace-nowrap">
+          <h1 className="text-3xl sm:text-4xl lg:text-[42px] xl:text-5xl font-extrabold text-[#111827] leading-tight break-words">
             {t.hero.name || displayName}
           </h1>
           <p className="text-sm sm:text-base text-[#6B7280] max-w-md leading-relaxed">
@@ -60,7 +61,7 @@ export default function Hero() {
               </div>
             ) : (
               <div className="my-auto w-20 h-20 rounded-full bg-[#C8102E]/10 text-[#C8102E] font-extrabold text-2xl flex items-center justify-center">
-                AT
+                {initials}
               </div>
             )}
 

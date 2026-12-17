@@ -10,7 +10,8 @@ interface StackTagsInputProps {
 }
 
 const ARABIC_REGEX = /[\u0600-\u06FF]/;
-const DISALLOWED_CHARS_REGEX = /[:;!?()[\]{}<>@#$%^&*=\\|~`"]/;
+// نسمح بـ + و # و . لدعم أسماء مثل C++ و C# و .NET و Node.js
+const DISALLOWED_CHARS_REGEX = /[:;!?()[\]{}<>@$%^&*=\\|~`"]/;
 
 export default function StackTagsInput({
   value,
@@ -52,7 +53,9 @@ export default function StackTagsInput({
     }
 
     if (cleanTag.length > 25) {
-      setError("اسم التقنية طويل جداً؛ أدخل اسم التقنية المختصر فقط (بحد أقصى 25 حرفاً).");
+      setError(
+        "اسم التقنية طويل جداً؛ أدخل اسم التقنية المختصر فقط (بحد أقصى 25 حرفاً)."
+      );
       return;
     }
 
@@ -88,11 +91,6 @@ export default function StackTagsInput({
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
 
-    if (ARABIC_REGEX.test(val)) {
-      setError("اكتب أسماء التقنيات فقط (مثل: Laravel, PostgreSQL, React).");
-      return;
-    }
-
     // لو كتب فاصلة أو نقطة فاصلة، أضف التقنية مباشرة
     if (val.includes(",") || val.includes("•")) {
       const parts = val.split(/[,•]+/);
@@ -104,7 +102,12 @@ export default function StackTagsInput({
       return;
     }
 
-    setError(null);
+    if (ARABIC_REGEX.test(val)) {
+      setError("اكتب أسماء التقنيات الإنجليزية فقط (مثل: Laravel, PostgreSQL, React).");
+    } else {
+      setError(null);
+    }
+
     setInputValue(val);
   };
 
@@ -129,7 +132,7 @@ export default function StackTagsInput({
               type="button"
               onClick={() => removeTag(idx)}
               aria-label={`Remove ${tag}`}
-              className="text-gray-300 hover:text-white transition-colors"
+              className="text-gray-300 hover:text-white transition-colors cursor-pointer"
             >
               <X size={13} />
             </button>
@@ -153,7 +156,7 @@ export default function StackTagsInput({
             <button
               type="button"
               onClick={() => validateAndAddTag(inputValue)}
-              className="shrink-0 rounded bg-gray-100 hover:bg-gray-200 text-gray-700 p-1 transition-colors"
+              className="shrink-0 rounded bg-gray-100 hover:bg-gray-200 text-gray-700 p-1 transition-colors cursor-pointer"
               title="Add technology"
             >
               <Plus size={15} />
@@ -164,7 +167,9 @@ export default function StackTagsInput({
 
       <div className="flex items-center justify-between text-xs text-gray-500">
         <span>
-          أدخل اسم التقنية فقط واضغط <kbd className="px-1 py-0.5 bg-gray-100 rounded border">Enter</kbd> أو <kbd className="px-1 py-0.5 bg-gray-100 rounded border">,</kbd>
+          أدخل اسم التقنية فقط واضغط{" "}
+          <kbd className="px-1 py-0.5 bg-gray-100 rounded border">Enter</kbd> أو{" "}
+          <kbd className="px-1 py-0.5 bg-gray-100 rounded border">,</kbd>
         </span>
         <span>
           {tags.length} / {maxTags}

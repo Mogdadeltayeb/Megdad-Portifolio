@@ -5,11 +5,11 @@ import { Database, BarChart3, Code2 } from "lucide-react";
 import { useLanguage } from "@/context/language-context";
 
 export default function SkillsSection() {
-  const { t } = useLanguage();
+  const { t, dir } = useLanguage();
   const icons = [Database, BarChart3, Code2];
 
   return (
-    <section id="service" className="bg-[#F8F9FA] py-20 md:py-24">
+    <section id="service" dir={dir} className="bg-[#F8F9FA] py-20 md:py-24">
       <div className="max-w-6xl mx-auto px-6">
         <div className="max-w-lg mb-12">
           <p className="text-xs font-bold tracking-[0.2em] uppercase text-[#C8102E] mb-2">
@@ -26,7 +26,7 @@ export default function SkillsSection() {
           {t.skills.items.map((item, idx) => {
             const Icon = icons[idx % icons.length];
             return (
-              <div
+              <article
                 key={item.title}
                 className="bg-white rounded-md p-8 border border-[#E5E7EB]/70 shadow-sm hover:shadow-md transition-shadow"
               >
@@ -39,7 +39,7 @@ export default function SkillsSection() {
                 <p className="text-xs sm:text-sm text-[#6B7280] leading-relaxed">
                   {item.description}
                 </p>
-              </div>
+              </article>
             );
           })}
         </div>
