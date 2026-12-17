@@ -34,12 +34,16 @@ export async function createAdminSessionToken(secret: string): Promise<string> {
 }
 
 export async function isAdminAuthenticated(req: NextRequest): Promise<boolean> {
-  const secret = process.env.ADMIN_SECRET;
-  if (!secret) return false;
+  try {
+    const secret = process.env.ADMIN_SECRET?.trim();
+    if (!secret) return false;
 
-  const cookieValue = req.cookies.get(ADMIN_COOKIE_NAME)?.value;
-  if (!cookieValue) return false;
+    const cookieValue = req.cookies?.get(ADMIN_COOKIE_NAME)?.value;
+    if (!cookieValue) return false;
 
-  const expectedToken = await createAdminSessionToken(secret);
-  return timingSafeEqualString(cookieValue, expectedToken);
+    const expectedToken = await createAdminSessionToken(secret);
+    return timingSafeEqualString(cookieValue, expectedToken);
+  } catch {
+    return false;
+  }
 }
