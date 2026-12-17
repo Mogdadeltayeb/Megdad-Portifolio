@@ -12,11 +12,24 @@ function timingSafeEqualString(a: string, b: string): boolean {
   return diff === 0;
 }
 
+function parseCookieFromHeader(cookieHeader: string | null, name: string): string | undefined {
+  if (!cookieHeader) return undefined;
+  const parts = cookieHeader.split(";");
+  for (const part of parts) {
+    const [rawKey, ...rest] = part.split("=");
+    if (rawKey?.trim() === name) {
+      return rest.join("=").trim();
+    }
+  }
+  return undefined;
+}
+
 export async function createAdminSessionToken(secret: string): Promise<string> {
+  const cleanSecret = secret.trim();
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
     "raw",
-    encoder.encode(secret),
+    encoder.encode(cleanSecret),
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"]
@@ -38,7 +51,10 @@ export async function isAdminAuthenticated(req: NextRequest): Promise<boolean> {
     const secret = process.env.ADMIN_SECRET?.trim();
     if (!secret) return false;
 
-    const cookieValue = req.cookies?.get(ADMIN_COOKIE_NAME)?.value;
+    const cookieValue =
+      req.cookies?.get(ADMIN_COOKIE_NAME)?.value?.trim() ||
+      parseCookieFromHeader(req.headers.get("cookie"), ADMIN_COOKIE_NAME);
+
     if (!cookieValue) return false;
 
     const expectedToken = await createAdminSessionToken(secret);

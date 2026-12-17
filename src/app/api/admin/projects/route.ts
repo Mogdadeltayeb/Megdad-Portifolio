@@ -4,9 +4,10 @@ import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 export async function GET(req: NextRequest) {
   try {
-    if (!(await isAdminAuthenticated(req))) {
+    const authed = await isAdminAuthenticated(req);
+    if (!authed) {
       return NextResponse.json(
-        { error: "غير مصرح لك بالوصول" },
+        { error: "غير مصرح بالوصول" },
         { status: 401 }
       );
     }
@@ -30,14 +31,22 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    if (!(await isAdminAuthenticated(req))) {
+    const authed = await isAdminAuthenticated(req);
+    if (!authed) {
       return NextResponse.json(
-        { error: "غير مصرح لك بالوصول" },
+        { error: "غير مصرح بالوصول" },
         { status: 401 }
       );
     }
 
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
+    if (!body || typeof body !== "object") {
+      return NextResponse.json(
+        { error: "بيانات الطلب غير صالحة" },
+        { status: 400 }
+      );
+    }
+
     const {
       titleAr,
       titleEn,
@@ -47,9 +56,13 @@ export async function POST(req: NextRequest) {
       liveUrl,
       featured = false,
       images = [],
-    } = body;
+    } = body as Record<string, unknown>;
 
-    if (!titleAr || !titleEn || !stack) {
+    const cleanTitleAr = typeof titleAr === "string" ? titleAr.trim() : "";
+    const cleanTitleEn = typeof titleEn === "string" ? titleEn.trim() : "";
+    const cleanStack = typeof stack === "string" ? stack.trim() : "";
+
+    if (!cleanTitleAr || !cleanTitleEn || !cleanStack) {
       return NextResponse.json(
         { error: "الحقول titleAr و titleEn و stack مطلوبة" },
         { status: 400 }
@@ -59,25 +72,27 @@ export async function POST(req: NextRequest) {
     const validImages = Array.isArray(images)
       ? images
           .filter(
-            (img: any) =>
-              img && typeof img.url === "string" && img.url.trim().length > 0
+            (img): img is { url: string; altAr?: unknown; altEn?: unknown; sortOrder?: unknown } =>
+              Boolean(img) &&
+              typeof (img as { url?: unknown }).url === "string" &&
+              (img as { url: string }).url.trim().length > 0
           )
-          .map((img: any, idx: number) => ({
+          .map((img, idx) => ({
             url: img.url.trim(),
-            altAr: img.altAr ? String(img.altAr).trim() : null,
-            altEn: img.altEn ? String(img.altEn).trim() : null,
+            altAr: typeof img.altAr === "string" && img.altAr.trim() ? img.altAr.trim() : null,
+            altEn: typeof img.altEn === "string" && img.altEn.trim() ? img.altEn.trim() : null,
             sortOrder: typeof img.sortOrder === "number" ? img.sortOrder : idx,
           }))
       : [];
 
     const project = await prisma.project.create({
       data: {
-        titleAr: String(titleAr).trim(),
-        titleEn: String(titleEn).trim(),
-        summaryAr: summaryAr ? String(summaryAr).trim() : null,
-        summaryEn: summaryEn ? String(summaryEn).trim() : null,
-        stack: String(stack).trim(),
-        liveUrl: liveUrl ? String(liveUrl).trim() : null,
+        titleAr: cleanTitleAr,
+        titleEn: cleanTitleEn,
+        summaryAr: typeof summaryAr === "string" && summaryAr.trim() ? summaryAr.trim() : null,
+        summaryEn: typeof summaryEn === "string" && summaryEn.trim() ? summaryEn.trim() : null,
+        stack: cleanStack,
+        liveUrl: typeof liveUrl === "string" && liveUrl.trim() ? liveUrl.trim() : null,
         featured: Boolean(featured),
         images:
           validImages.length > 0
