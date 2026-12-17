@@ -108,7 +108,7 @@ const translations: Record<Lang, Translations> = {
         "I am Al-Mogdad Al-Tayeb, specializing in Data Warehousing, ETL pipelines (Python, SQL, Airflow, Power BI), and full-stack software development using Next.js, TypeScript, Node.js, and PostgreSQL.",
       downloadCv: "DOWNLOAD CV",
       badgeTitle: "Data & Full-Stack",
-      badgeYears: "5+",
+      badgeYears: "8+",
       badgeLabel: "Years of Experience",
     },
     skills: {

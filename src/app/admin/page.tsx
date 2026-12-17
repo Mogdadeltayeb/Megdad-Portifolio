@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { X, Plus } from "lucide-react";
 
 interface FinanceSummary {
   currency: string;
@@ -19,6 +20,13 @@ interface FinanceItem {
   occurredAt: string;
 }
 
+interface ProjectImageItem {
+  id?: string;
+  url: string;
+  altAr?: string | null;
+  sortOrder?: number;
+}
+
 interface ProjectItem {
   id: string;
   titleAr: string;
@@ -26,7 +34,7 @@ interface ProjectItem {
   stack: string;
   featured: boolean;
   reviewToken: string;
-  images: { id: string; url: string }[];
+  images: ProjectImageItem[];
 }
 
 interface TestimonialItem {
@@ -37,6 +45,223 @@ interface TestimonialItem {
   commentAr: string;
   approved: boolean;
   project?: { titleAr: string } | null;
+}
+
+const ARABIC_REGEX = /[\u0600-\u06FF]/;
+const DISALLOWED_TECH_CHARS = /[:;!?()[\]{}<>@#$%^&*=\\|~`"]/;
+const MAX_TECH_TAGS = 6;
+
+function parseTechTags(rawStack: string): string[] {
+  if (!rawStack) return [];
+  return rawStack
+    .split(/[•,|/]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+interface StackTagsInputProps {
+  value: string;
+  onChange: (formattedStack: string) => void;
+  onValidationError?: (msg: string) => void;
+  maxTags?: number;
+}
+
+function StackTagsInput({
+  value,
+  onChange,
+  onValidationError,
+  maxTags = MAX_TECH_TAGS,
+}: StackTagsInputProps) {
+  const [inputValue, setInputValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const tags = parseTechTags(value);
+
+  const setFieldError = (msg: string | null) => {
+    setError(msg);
+    if (msg && onValidationError) {
+      onValidationError(msg);
+    }
+  };
+
+  const updateTags = (nextTags: string[]) => {
+    onChange(nextTags.join(" • "));
+  };
+
+  const validateAndAddTag = (raw: string) => {
+    const cleanTag = raw.replace(/\s+/g, " ").trim();
+    if (!cleanTag) return;
+
+    if (tags.length >= maxTags) {
+      setFieldError(`الحد الأقصى هو ${maxTags} تقنيات فقط.`);
+      return;
+    }
+
+    if (ARABIC_REGEX.test(cleanTag)) {
+      setFieldError("يُسمح بأسماء التقنيات الإنجليزية فقط (مثال: Next.js, Prisma).");
+      return;
+    }
+
+    if (DISALLOWED_TECH_CHARS.test(cleanTag)) {
+      setFieldError("أدخل اسم التقنية فقط بدون رموز أو جمل وصفية.");
+      return;
+    }
+
+    if (cleanTag.length > 25) {
+      setFieldError("اسم التقنية طويل جداً؛ اكتب اسم التقنية المختصر فقط (بحد أقصى 25 حرفاً).");
+      return;
+    }
+
+    if (cleanTag.split(" ").length > 3) {
+      setFieldError("يبدو أنك أدخلت شرحاً وليس اسم تقنية. اكتب اسم التقنية فقط.");
+      return;
+    }
+
+    const exists = tags.some((t) => t.toLowerCase() === cleanTag.toLowerCase());
+    if (exists) {
+      setFieldError("هذه التقنية مضافة بالفعل.");
+      return;
+    }
+
+    setError(null);
+    updateTags([...tags, cleanTag]);
+    setInputValue("");
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" || e.key === "," || e.key === "•") {
+      e.preventDefault();
+      validateAndAddTag(inputValue);
+    } else if (e.key === "Backspace" && !inputValue && tags.length > 0) {
+      updateTags(tags.slice(0, -1));
+    }
+  };
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+
+    if (ARABIC_REGEX.test(val)) {
+      setFieldError("اكتب أسماء التقنيات فقط (مثل: Next.js, PostgreSQL, Prisma).");
+      return;
+    }
+
+    if (val.includes(",") || val.includes("•")) {
+      const parts = val.split(/[,•]+/);
+      const tail = parts.pop() ?? "";
+      for (const part of parts) {
+        validateAndAddTag(part);
+      }
+      setInputValue(tail);
+      return;
+    }
+
+    setError(null);
+    setInputValue(val);
+  };
+
+  const removeTag = (indexToRemove: number) => {
+    setError(null);
+    updateTags(tags.filter((_, idx) => idx !== indexToRemove));
+  };
+
+  return (
+    <div className="space-y-1.5">
+      <div
+        dir="ltr"
+        className="min-h-[42px] w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 flex flex-wrap items-center gap-1.5 focus-within:border-[#111827] focus-within:ring-1 focus-within:ring-[#111827]"
+      >
+        {tags.map((tag, idx) => (
+          <span
+            key={`${tag}-${idx}`}
+            className="inline-flex items-center gap-1 rounded bg-[#111827] text-white text-xs font-medium px-2.5 py-1"
+          >
+            <span>{tag}</span>
+            <button
+              type="button"
+              onClick={() => removeTag(idx)}
+              aria-label={`Remove ${tag}`}
+              className="text-gray-300 hover:text-white transition-colors"
+            >
+              <X size={12} />
+            </button>
+          </span>
+        ))}
+
+        {tags.length < maxTags && (
+          <div className="flex items-center gap-1 flex-1 min-w-[150px]">
+            <input
+              type="text"
+              value={inputValue}
+              onChange={handleChange}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                tags.length === 0
+                  ? "Tech name + Enter (e.g. Next.js)"
+                  : "Add tech..."
+              }
+              className="w-full bg-transparent text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => validateAndAddTag(inputValue)}
+              className="shrink-0 rounded bg-gray-100 hover:bg-gray-200 text-gray-700 p-1 transition-colors"
+              title="إضافة تقنية"
+            >
+              <Plus size={14} />
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between text-[11px] text-gray-500">
+        <span>أسماء التقنيات فقط (Enter أو , للإضافة)</span>
+        <span>
+          {tags.length}/{maxTags}
+        </span>
+      </div>
+
+      {error && <p className="text-xs font-medium text-rose-600">{error}</p>}
+    </div>
+  );
+}
+
+async function compressImageToDataUrl(
+  file: File,
+  maxWidth = 1280,
+  quality = 0.82
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("فشل قراءة ملف الصورة"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("ملف الصورة غير صالح"));
+      img.onload = () => {
+        let width = img.width;
+        let height = img.height;
+
+        if (width > maxWidth) {
+          height = Math.round((height * maxWidth) / width);
+          width = maxWidth;
+        }
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(reader.result as string);
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL("image/webp", quality));
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 export default function AdminPage() {
@@ -57,7 +282,8 @@ export default function AdminPage() {
   const [summaryAr, setSummaryAr] = useState("");
   const [stack, setStack] = useState("");
   const [liveUrl, setLiveUrl] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
+  const [uploadedImages, setUploadedImages] = useState<ProjectImageItem[]>([]);
+  const [uploadingImages, setUploadingImages] = useState(false);
   const [featured, setFeatured] = useState(false);
 
   // نموذج مالية (اسم العميل + رقم الإشعار)
@@ -124,14 +350,76 @@ export default function AdminPage() {
     await loadAll();
   }
 
+  async function handleFilesChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    setStatusMsg("");
+    setUploadingImages(true);
+    try {
+      const baseIndex = uploadedImages.length;
+      const converted = await Promise.all(
+        files.map(async (file, idx) => {
+          const dataUrl = await compressImageToDataUrl(file);
+          return {
+            url: dataUrl,
+            altAr: file.name.replace(/\.[^/.]+$/, "") || titleAr || `صورة ${baseIndex + idx + 1}`,
+            sortOrder: baseIndex + idx,
+          };
+        })
+      );
+      setUploadedImages((prev) => [...prev, ...converted]);
+    } catch (err: any) {
+      setStatusMsg(err?.message || "حدث خطأ أثناء معالجة الصور");
+    } finally {
+      setUploadingImages(false);
+      e.target.value = "";
+    }
+  }
+
+  function handleRemoveImage(index: number) {
+    setUploadedImages((prev) =>
+      prev
+        .filter((_, i) => i !== index)
+        .map((img, idx) => ({ ...img, sortOrder: idx }))
+    );
+  }
+
   async function handleCreateProject(e: React.FormEvent) {
     e.preventDefault();
     setStatusMsg("");
-    const images = imageUrl.trim() ? [{ url: imageUrl.trim(), altAr: titleAr }] : [];
+
+    if (uploadingImages) {
+      setStatusMsg("انتظر حتى يكتمل تجهيز الصور المرفوعة");
+      return;
+    }
+
+    const validTags = parseTechTags(stack);
+    if (validTags.length === 0) {
+      setStatusMsg("أضف تقنية واحدة على الأقل (مثال: Next.js ثم اضغط Enter)");
+      return;
+    }
+
+    const formattedStack = validTags.join(" • ");
+
+    const images = uploadedImages.map((img, idx) => ({
+      url: img.url,
+      altAr: img.altAr || titleAr || `صورة ${idx + 1}`,
+      sortOrder: idx,
+    }));
+
     const res = await fetch("/api/admin/projects", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ titleAr, titleEn, summaryAr, stack, liveUrl, featured, images }),
+      body: JSON.stringify({
+        titleAr,
+        titleEn,
+        summaryAr,
+        stack: formattedStack,
+        liveUrl,
+        featured,
+        images,
+      }),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -143,9 +431,9 @@ export default function AdminPage() {
     setSummaryAr("");
     setStack("");
     setLiveUrl("");
-    setImageUrl("");
+    setUploadedImages([]);
     setFeatured(false);
-    setStatusMsg("تم حفظ المشروع وتوليد رابط التقييم الخاص به");
+    setStatusMsg("تم حفظ المشروع وصوره في قاعدة البيانات وتوليد رابط التقييم الخاص به");
     await loadAll();
   }
 
@@ -180,6 +468,21 @@ export default function AdminPage() {
     setAmountSar("");
     setLinkedProjectId("");
     setStatusMsg("تم تسجيل العملية المالية بنجاح");
+    await loadAll();
+  }
+
+  async function handleDeleteFinance(id: string) {
+    const confirmed = window.confirm("هل أنت متأكد من حذف هذه العملية المالية؟");
+    if (!confirmed) return;
+
+    setStatusMsg("");
+    const res = await fetch(`/api/admin/finance/${id}`, { method: "DELETE" });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      setStatusMsg(err.error || "تعذر حذف العملية المالية");
+      return;
+    }
+    setStatusMsg("تم حذف العملية المالية وتحديث الإجماليات");
     await loadAll();
   }
 
@@ -326,15 +629,12 @@ export default function AdminPage() {
                 placeholder="ملخص ما أنجزته للعميل..."
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
               />
-              <div className="grid gap-4 sm:grid-cols-3">
-                <input
-                  type="text"
+              <div className="grid gap-4 sm:grid-cols-2 items-start">
+                <StackTagsInput
                   value={stack}
-                  onChange={(e) => setStack(e.target.value)}
-                  placeholder="التقنيات (Next.js, PostgreSQL...) *"
-                  className="border border-gray-300 rounded-lg px-3 py-2 text-sm text-left"
-                  dir="ltr"
-                  required
+                  onChange={setStack}
+                  onValidationError={(msg) => setStatusMsg(msg)}
+                  maxTags={MAX_TECH_TAGS}
                 />
                 <input
                   type="text"
@@ -344,15 +644,60 @@ export default function AdminPage() {
                   className="border border-gray-300 rounded-lg px-3 py-2 text-sm text-left"
                   dir="ltr"
                 />
-                <input
-                  type="text"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="مسار صورة (/projects/1.png)"
-                  className="border border-gray-300 rounded-lg px-3 py-2 text-sm text-left"
-                  dir="ltr"
-                />
               </div>
+
+              {/* رفع صور متعددة وحفظها في قاعدة البيانات */}
+              <div className="border border-dashed border-gray-300 rounded-xl p-4 bg-gray-50/60 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold text-[#111827]">
+                      صور المشروع ({uploadedImages.length} مختارة)
+                    </p>
+                    <p className="text-[11px] text-gray-500">
+                      اختر 3 أو 4 أو 5 صور أو أكثر دفعة واحدة — تُحفظ مباشرة في قاعدة البيانات وتظهر في أي استعلام للمشاريع
+                    </p>
+                  </div>
+                  <label className="cursor-pointer bg-white border border-gray-300 hover:bg-gray-100 text-[#111827] rounded-lg px-4 py-2 text-xs font-medium">
+                    {uploadingImages ? "جاري تجهيز الصور..." : "+ رفع صور من الجهاز"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={handleFilesChange}
+                      disabled={uploadingImages}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {uploadedImages.length > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3 pt-1">
+                    {uploadedImages.map((img, idx) => (
+                      <div
+                        key={idx}
+                        className="relative border border-gray-200 rounded-lg overflow-hidden bg-white"
+                      >
+                        <img
+                          src={img.url}
+                          alt={img.altAr || `صورة ${idx + 1}`}
+                          className="w-full h-24 object-cover"
+                        />
+                        <div className="px-2 py-1 text-[11px] text-gray-600 truncate border-t border-gray-100">
+                          {idx + 1}. {img.altAr || "صورة مشروع"}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveImage(idx)}
+                          className="absolute top-1 left-1 bg-rose-600 text-white text-[10px] px-2 py-0.5 rounded hover:bg-rose-700"
+                        >
+                          حذف
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2 text-xs">
                   <input
@@ -362,7 +707,11 @@ export default function AdminPage() {
                   />
                   مميز في الواجهة
                 </label>
-                <button type="submit" className="bg-[#111827] text-white rounded-lg px-5 py-2 text-xs font-medium">
+                <button
+                  type="submit"
+                  disabled={uploadingImages}
+                  className="bg-[#111827] text-white rounded-lg px-5 py-2 text-xs font-medium disabled:opacity-50"
+                >
                   حفظ المشروع
                 </button>
               </div>
@@ -371,9 +720,20 @@ export default function AdminPage() {
             <div className="border border-gray-200 rounded-2xl divide-y">
               {projects.map((p) => (
                 <div key={p.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
-                  <div>
-                    <p className="font-semibold text-sm">{p.titleAr}</p>
-                    <p className="text-xs text-gray-500">{p.stack}</p>
+                  <div className="flex items-center gap-3">
+                    {p.images?.[0]?.url && (
+                      <img
+                        src={p.images[0].url}
+                        alt={p.titleAr}
+                        className="w-14 h-14 object-cover rounded-lg border border-gray-200 shrink-0"
+                      />
+                    )}
+                    <div>
+                      <p className="font-semibold text-sm">{p.titleAr}</p>
+                      <p className="text-xs text-gray-500">
+                        {p.stack} • {p.images?.length || 0} صور محفوظة
+                      </p>
+                    </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
@@ -464,25 +824,39 @@ export default function AdminPage() {
             </form>
 
             <div className="border border-gray-200 rounded-2xl divide-y">
-              {finances.map((f) => (
-                <div key={f.id} className="p-4 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-sm">{f.title}</p>
-                    <p className="text-xs text-gray-500">
-                      {f.clientName ? `العميل: ${f.clientName}` : "بدون اسم عميل"}
-                      {f.receiptNumber ? ` • رقم الإشعار: ${f.receiptNumber}` : ""}
-                    </p>
+              {finances.length === 0 ? (
+                <p className="p-6 text-sm text-gray-500">لا توجد عمليات مالية مسجلة حتى الآن.</p>
+              ) : (
+                finances.map((f) => (
+                  <div key={f.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-sm">{f.title}</p>
+                      <p className="text-xs text-gray-500">
+                        {f.clientName ? `العميل: ${f.clientName}` : "بدون اسم عميل"}
+                        {f.receiptNumber ? ` • رقم الإشعار: ${f.receiptNumber}` : ""}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span
+                        className={`text-sm font-bold ${
+                          f.type === "INCOME" ? "text-emerald-700" : "text-rose-700"
+                        }`}
+                        dir="ltr"
+                      >
+                        {f.type === "INCOME" ? "+" : "-"}
+                        {Number(f.amountSar).toLocaleString("en-US")} SAR
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteFinance(f.id)}
+                        className="text-xs text-rose-600 border border-rose-200 rounded-lg px-3 py-1.5 hover:bg-rose-50 transition-colors cursor-pointer"
+                      >
+                        حذف
+                      </button>
+                    </div>
                   </div>
-                  <span
-                    className={`text-sm font-bold ${
-                      f.type === "INCOME" ? "text-emerald-700" : "text-rose-700"
-                    }`}
-                  >
-                    {f.type === "INCOME" ? "+" : "-"}
-                    {Number(f.amountSar).toLocaleString("en-US")} SAR
-                  </span>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </div>
         )}

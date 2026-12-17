@@ -6,6 +6,7 @@ export async function GET() {
     const testimonials = await prisma.testimonial.findMany({
       where: { approved: true },
       orderBy: { createdAt: "desc" },
+      take: 3,
       include: {
         project: {
           select: { id: true, titleAr: true, titleEn: true },
@@ -22,7 +23,14 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { clientName, roleOrOrg, rating = 5, commentAr, reviewToken } = body;
+    const {
+      clientName,
+      roleOrOrg,
+      rating = 5,
+      commentAr,
+      commentEn,
+      reviewToken,
+    } = body;
 
     if (!clientName || !commentAr) {
       return NextResponse.json(
@@ -54,7 +62,8 @@ export async function POST(req: NextRequest) {
         roleOrOrg: roleOrOrg ? String(roleOrOrg).trim() : null,
         rating: numericRating,
         commentAr: String(commentAr).trim(),
-        approved: false, // يظهر في الموقع بعد اعتمادك من الأدمن
+        commentEn: commentEn ? String(commentEn).trim() : null,
+        approved: false,
         projectId,
       },
     });

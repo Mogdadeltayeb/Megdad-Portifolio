@@ -5,9 +5,9 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useLanguage } from "@/context/language-context";
 
 const CAROUSEL_IMAGES: string[] = [
-  "/carousel/shot-1.png",
-  "/carousel/shot-2.png",
-  "/carousel/shot-3.png",
+  "/Slide-1.png",
+  "/Slide-2.png",
+  "/Slide-3.png",
 ];
 
 export default function ShowcaseSlider() {
@@ -48,10 +48,10 @@ export default function ShowcaseSlider() {
       aria-label={lang === "ar" ? "معرض الصور" : "Image Carousel"}
       className="bg-[#ECEEEF] py-12 md:py-16 border-y border-[#E5E7EB]"
     >
-      <div className="max-w-4xl mx-auto px-6 flex justify-center">
-        <div className="group relative w-full aspect-[16/10] max-h-[520px] overflow-hidden bg-[#1F2937] border border-white/80 ring-1 ring-black/5 shadow-[0_22px_45px_-12px_rgba(17,24,39,0.22)]">
+      <div className="max-w-5xl mx-auto px-6 flex justify-center">
+        <div className="group relative w-full h-[320px] sm:h-[440px] md:h-[500px] rounded-md overflow-hidden bg-[#F8F9FA] border border-white/80 ring-1 ring-black/10 shadow-[0_22px_45px_-12px_rgba(17,24,39,0.22)] flex items-center justify-center">
           {/* مؤشر تقدم علوي رفيع */}
-          <div className="absolute top-0 inset-x-0 h-[2px] bg-black/20 z-20">
+          <div className="absolute top-0 inset-x-0 h-[2px] bg-black/10 z-20">
             <div
               className="h-full bg-[#C8102E] transition-all duration-300"
               style={{ width: `${progressPercent}%` }}
@@ -69,11 +69,11 @@ export default function ShowcaseSlider() {
               onError={() =>
                 setFailed((prev) => ({ ...prev, [activeIndex]: true }))
               }
-              className="w-full h-full object-cover object-center cursor-zoom-in transition-transform duration-500 ease-out group-hover:scale-[1.015]"
+              className="w-full h-full object-contain p-2 sm:p-4 cursor-zoom-in transition-transform duration-300 ease-out group-hover:scale-[1.01]"
             />
           ) : (
             <div
-              className="w-full h-full flex items-center justify-center text-xs text-gray-300 tracking-wide"
+              className="w-full h-full flex items-center justify-center text-xs text-[#6B7280] tracking-wide"
               dir="ltr"
             >
               {currentSrc}
@@ -85,7 +85,7 @@ export default function ShowcaseSlider() {
             type="button"
             onClick={handlePrev}
             aria-label={lang === "ar" ? "السابق" : "Previous"}
-            className="absolute start-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/95 text-[#111827] hover:bg-[#C8102E] hover:text-white ring-1 ring-black/10 shadow-md flex items-center justify-center transition-all duration-200 hover:scale-105 cursor-pointer"
+            className="absolute start-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/95 text-[#111827] hover:bg-[#C8102E] hover:text-white ring-1 ring-black/15 shadow-md flex items-center justify-center transition-all duration-200 hover:scale-105 cursor-pointer"
           >
             {dir === "rtl" ? (
               <ChevronRight size={18} />
@@ -99,7 +99,7 @@ export default function ShowcaseSlider() {
             type="button"
             onClick={handleNext}
             aria-label={lang === "ar" ? "التالي" : "Next"}
-            className="absolute end-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/95 text-[#111827] hover:bg-[#C8102E] hover:text-white ring-1 ring-black/10 shadow-md flex items-center justify-center transition-all duration-200 hover:scale-105 cursor-pointer"
+            className="absolute end-4 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/95 text-[#111827] hover:bg-[#C8102E] hover:text-white ring-1 ring-black/15 shadow-md flex items-center justify-center transition-all duration-200 hover:scale-105 cursor-pointer"
           >
             {dir === "rtl" ? (
               <ChevronLeft size={18} />
@@ -109,7 +109,7 @@ export default function ShowcaseSlider() {
           </button>
 
           {/* أرقام الشرائح في أسفل منتصف الصورة */}
-          <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-2.5 py-1 rounded-full bg-black/25 backdrop-blur-[2px]">
+          <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2 px-2.5 py-1 rounded-full bg-[#111827]/75 backdrop-blur-[2px]">
             {CAROUSEL_IMAGES.map((_, index) => {
               const isActive = index === activeIndex;
               return (
@@ -121,7 +121,7 @@ export default function ShowcaseSlider() {
                   className={`w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center transition-all duration-200 cursor-pointer ${
                     isActive
                       ? "bg-[#C8102E] text-white ring-2 ring-white scale-110"
-                      : "bg-white/85 text-[#111827] hover:bg-white"
+                      : "bg-white/90 text-[#111827] hover:bg-white"
                   }`}
                 >
                   {index + 1}

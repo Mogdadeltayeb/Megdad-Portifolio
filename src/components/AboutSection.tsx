@@ -3,6 +3,9 @@
 import React from "react";
 import { useLanguage } from "@/context/language-context";
 
+const CV_DOWNLOAD_URL =
+  "https://drive.google.com/uc?export=download&id=1xyItIorBCvLzTHKopk5n7ffCJfvB60p1";
+
 export default function AboutSection() {
   const { t } = useLanguage();
 
@@ -25,7 +28,10 @@ export default function AboutSection() {
           </p>
           <div className="pt-3">
             <a
-              href="#contact"
+              href={CV_DOWNLOAD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              download
               className="inline-block bg-[#C8102E] hover:bg-[#A50D26] text-white text-xs font-bold tracking-wider uppercase px-8 py-4 rounded-sm shadow-sm transition-colors"
             >
               {t.about.downloadCv}

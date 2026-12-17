@@ -41,6 +41,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const validImages = Array.isArray(images)
+      ? images
+          .filter(
+            (img: any) =>
+              img && typeof img.url === "string" && img.url.trim().length > 0
+          )
+          .map((img: any, idx: number) => ({
+            url: img.url.trim(),
+            altAr: img.altAr ? String(img.altAr).trim() : null,
+            altEn: img.altEn ? String(img.altEn).trim() : null,
+            sortOrder: typeof img.sortOrder === "number" ? img.sortOrder : idx,
+          }))
+      : [];
+
     const project = await prisma.project.create({
       data: {
         titleAr: String(titleAr).trim(),
@@ -50,16 +64,12 @@ export async function POST(req: NextRequest) {
         stack: String(stack).trim(),
         liveUrl: liveUrl ? String(liveUrl).trim() : null,
         featured: Boolean(featured),
-        images: Array.isArray(images) && images.length > 0
-          ? {
-              create: images.map((img: any, idx: number) => ({
-                url: String(img.url).trim(),
-                altAr: img.altAr ? String(img.altAr).trim() : null,
-                altEn: img.altEn ? String(img.altEn).trim() : null,
-                sortOrder: typeof img.sortOrder === "number" ? img.sortOrder : idx,
-              })),
-            }
-          : undefined,
+        images:
+          validImages.length > 0
+            ? {
+                create: validImages,
+              }
+            : undefined,
       },
       include: {
         images: { orderBy: { sortOrder: "asc" } },

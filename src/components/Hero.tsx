@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import { useLanguage } from "@/context/language-context";
 
+const PROFILE_IMAGE = "/person.png";
+
 export default function Hero() {
   const { lang, t } = useLanguage();
   const [imgError, setImgError] = useState(false);
@@ -46,21 +48,26 @@ export default function Hero() {
 
         {/* عمود الصورة */}
         <div className="relative flex justify-center md:justify-end shrink-0">
-          <div className="relative w-72 h-80 sm:w-80 sm:h-96 rounded-2xl bg-gradient-to-b from-white to-[#F3F4F6] border border-[#E5E7EB] shadow-sm flex flex-col items-center justify-center p-6 text-center">
+          <div className="relative w-72 h-80 sm:w-80 sm:h-96 rounded-2xl bg-gradient-to-b from-white to-[#F3F4F6] border border-[#E5E7EB] shadow-sm flex flex-col items-center justify-between p-5 text-center overflow-hidden">
             {!imgError ? (
-              <img
-                src="/avatar.svg"
-                alt={displayName}
-                className="w-48 h-48 object-contain mb-4"
-                onError={() => setImgError(true)}
-              />
+              <div className="w-full h-60 sm:h-72 rounded-xl overflow-hidden bg-[#F8F9FA] border border-[#E5E7EB]/80">
+                <img
+                  src={PROFILE_IMAGE}
+                  alt={displayName}
+                  className="w-full h-full object-cover object-top"
+                  onError={() => setImgError(true)}
+                />
+              </div>
             ) : (
-              <div className="w-20 h-20 rounded-full bg-[#C8102E]/10 text-[#C8102E] font-extrabold text-2xl flex items-center justify-center mb-3">
+              <div className="my-auto w-20 h-20 rounded-full bg-[#C8102E]/10 text-[#C8102E] font-extrabold text-2xl flex items-center justify-center">
                 AT
               </div>
             )}
-            <p className="text-sm font-bold text-[#111827]">{displayName}</p>
-            <p className="text-xs text-[#6B7280] mt-1">{displayRole}</p>
+
+            <div className="pt-3">
+              <p className="text-sm font-bold text-[#111827]">{displayName}</p>
+              <p className="text-xs text-[#6B7280] mt-0.5">{displayRole}</p>
+            </div>
           </div>
         </div>
       </div>
