@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
-export function middleware(req: NextRequest) {
+export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   if (!pathname.startsWith("/api/admin") || pathname === "/api/admin/login") {
     return NextResponse.next();
   }
 
-  const secret = process.env.ADMIN_SECRET;
+  const secret = process.env.ADMIN_SECRET?.trim();
   if (!secret) {
     return NextResponse.json(
       { error: "لم يتم ضبط ADMIN_SECRET في متغيرات البيئة" },
@@ -15,10 +16,13 @@ export function middleware(req: NextRequest) {
     );
   }
 
-  const headerKey = req.headers.get("x-admin-key");
-  const cookieKey = req.cookies.get("admin_session")?.value;
+  const headerKey = req.headers.get("x-admin-key")?.trim();
+  if (headerKey && headerKey === secret) {
+    return NextResponse.next();
+  }
 
-  if (headerKey === secret || cookieKey === secret) {
+  const authenticated = await isAdminAuthenticated(req);
+  if (authenticated) {
     return NextResponse.next();
   }
 
