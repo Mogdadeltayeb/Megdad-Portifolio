@@ -232,7 +232,7 @@ const translations: Record<Lang, Translations> = {
         "أنا المقداد الطيب، متخصص في مستودعات البيانات وخطوط المعالجة ETL باستخدام Python وSQL وAirflow وPower BI، بالإضافة إلى تطوير تطبيقات الويب المتكاملة عبر Next.js وTypeScript وNode.js وPostgreSQL.",
       downloadCv: "تحميل السيرة الذاتية",
       badgeTitle: "البيانات والبرمجة",
-      badgeYears: "+5",
+      badgeYears: "+8",
       badgeLabel: "سنوات من الخبرة",
     },
     skills: {
