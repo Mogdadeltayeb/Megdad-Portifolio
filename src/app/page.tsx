@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
-import ShowcaseSlider from "@/components/ShowcaseSlider";
 import AboutSection from "@/components/AboutSection";
 import SkillsSection from "@/components/SkillsSection";
 import PortfolioSection from "@/components/PortfolioSection";
@@ -21,7 +20,7 @@ export default function HomePage() {
     <main className="min-h-screen bg-white text-[#111827]">
       <Navbar />
       <Hero />
-      <ShowcaseSlider />
+      
       <AboutSection />
       <SkillsSection />
       <Suspense fallback={<SectionFallback label="جاري تحميل المشاريع..." />}>
